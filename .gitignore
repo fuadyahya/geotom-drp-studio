@@ -1,0 +1,18 @@
+# Large micro-CT volumes & ParaView exports
+*.raw
+*.vti
+*.vtk
+
+# Compiled Fortran / C++ solver binaries & object files
+*.out
+*.o
+*.exe
+a.out
+
+# Local simulation outputs & working directories
+workspace/
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+.venv/
