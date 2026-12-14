@@ -1,41 +1,45 @@
-# Geotom DRP Localhost Studio — v2.0 (Universal Edition)
+# Geotom DRP Localhost Studio — v3.0
 
-**Geotom DRP Localhost Studio v2.0** is an interactive Streamlit workbench built for WSL2 to run an end-to-end **Digital Rock Physics (DRP)** pipeline on **any 3D digital rock dataset**—supporting both **2D BMP/TIFF/PNG CT slice sequences** and **3D `.raw` micro-CT volumes**, Octave `m3phase` 2-phase & 3-phase microstructure encoding, diagenetic/fracture pore structure variations, automated NIST Fortran (`amodel.f`, Garboczi `elas3d_mpi.f`) & Palabos 3D LBM simulations, Pore Network Modeling (PNM), and ParaView `.vti` / `.vtk` exports.
+**Geotom DRP Localhost Studio v3.0** is an **ElevenLabs-inspired, Project-First Digital Rock Physics (DRP)** web workbench built on Streamlit for WSL2. It unifies 3D micro-CT slicing (from either **2D BMP/TIFF/PNG slice sequences** or **3D `.raw` volumes**), Octave `m3phase` 2/3-phase encoding, rock material characterization, automated NIST Fortran (`amodel.f`, Garboczi `elas3d_mpi.f`) & Palabos 3D LBM simulations, Pore Network Modeling (PNM), and ParaView `.vti` / `.vtk` exports into a zero-manual-setup 5-step workflow.
 
-> **Illustrated Step-by-Step Handbook:** Refer to [**`docs/Geotom_DRP_Localhost_Studio_User_Guide.pdf`**](docs/Geotom_DRP_Localhost_Studio_User_Guide.pdf) for WSL2 path configuration, solver setup, and ParaView rendering workflows.
-
----
-
-## What's New in v2.0 (Universal Edition)
-
-- **Universal 3D Rock Input (`BMP / TIFF Image Sequence` & `.raw` Volumes)**:
-  - Auto-scans WSL2 folders containing 2D micro-CT slices (`.bmp`, `.tif`, `.tiff`, `.png` with natural alphanumeric sorting, plus multi-page 3D TIFF stacks) or 3D `.raw` files (`uint8`, `uint16`, `float32`).
-  - Zero-RAM stack header detection (`Nx × Ny × Nz`) from the first image header and slice count.
-- **Flexible Cube & Non-Cube Lazy Slicing (`nx, ny, nz` & `x0, y0, z0`)**:
-  - Toggle **Lock Cube (`nx = ny = nz`)** or specify arbitrary rectangular domains (`nx`, `ny`, `nz` independently).
-  - Lazy slice reader loads **only** active slices `z0 .. z0 + nz - 1` and crops `[x0:x0+nx, y0:y0+ny]` on the fly.
-- **Original vs. Sub-Sample Volume Telemetry**:
-  - Real-time telemetry cards comparing original stack geometry (`Nx × Ny × Nz`, physical `mm`) against sub-sample dimensions, voxel fraction (`%`), physical sub-box (`µm`), active slice filenames/ranges, and RAM estimates (`MB`).
-- **Octave `m3phase` & NIST Fortran Multi-Phase Converter**:
-  - Supports **2-Phase** (`1=Matrix, 2=Pore` or `1=Pore, 2=Matrix`) and **3-Phase** (`1=Matrix, 2=Rim/Cement, 3=Pore` via morphological grain-rim dilation, 3-class Multi-Otsu grayscale segmentation, or Octave `ms3phase.m` discrete BMP intensity mapping).
-  - Exports **1-Column Fortran F-order** (`i` fastest → `j` → `k`) and **4-Column (`i j k phase`)** tables with live phase-fraction previews.
-- **Full Garboczi Elasticity (`elas3d_mpi.f`) Support**:
-  - Dynamically patches non-cubic `(nx, ny, nz)` dimensions, `nphase` (`2` or `3`), and `phasemod_init` bulk/shear moduli (`K`, `G`) safely without out-of-bounds phase writes.
-  - Built-in rock physics presets: *Pure Quartz Sandstone (K=37, G=44 GPa)*, *NIST Default (K=37, G=76.8 GPa)*, *Calcite / Carbonate (K=76.8, G=32 GPa)*, *3-Phase Sandstone + Clay Rim*, and *Dry Rock Frame*.
-- **Reusable Pore Modeling Variation Generator**:
-  - Available directly inside Material, Resistivity, Elasticity, Permeability, and PNM tabs to synthesize *Dissolution (Dilation)*, *Cementation (Erosion)*, *Morphological Opening/Closing*, and *Synthetic Planar Micro-Fractures (XY / XZ / YZ planes)* as new sub-samples for side-by-side comparison.
-- **Modern Dark + Amber UI, Circular Loading Overlay & Continuous "Beep-Beep" Completion Alarm**:
-  - Clean dark slate theme with `#facc15` amber accents, full-screen circular loading modal during heavy WSL2 computations, and a continuous Web Audio API `"beep-beep"` completion alarm (every 1.5 s) that repeats until dismissed via **"OK — Stop Alarm"**.
+> **Reference Handbook:** See [**`docs/Geotom_DRP_Localhost_Studio_User_Guide.pdf`**](docs/Geotom_DRP_Localhost_Studio_User_Guide.pdf) for WSL2 solver prerequisites and ParaView rendering tips.
 
 ---
 
-## 5-Tab Workflow Overview
+## Highlights in v3.0
 
-1. **Tab 1 — Universal Slicing, Otsu & `m3phase`**: Lazy BMP/TIFF & `.raw` cropping, volume telemetry, 3D Otsu/manual segmentation validation, and 2/3-phase `m3phase` Fortran/ParaView export.
-2. **Tab 2 — Material Analysis**: Total, effective (3-axis percolating), and isolated porosity, plus 3D watershed Pore Size Distribution (PSD) and Grain Size Distribution (GSD) histograms (`µm`).
-3. **Tab 3 — Physics Solvers (`amodel.f`, Garboczi `elas3d_mpi.f`, Palabos 3D)**: Transparent source auto-patching, line-diff auditing, `gfortran` / `mpifort` compilation, and execution for electrical conductivity/Archie ($F, m$), elastic moduli & wave velocities ($K, G, E, \nu, V_p, V_s$), and LBM permeability ($k$ in mD).
-4. **Tab 4 — Pore Network Model (PNM)**: 3D pore-body and throat extraction, Mean Coordination Number ($Z$), geometric tortuosity, and ParaView PolyData `*_pnm_network.vtk` export.
-5. **Tab 5 — Multi-Sample Rekap & ParaView `.vti` Converter**: Side-by-side comparison table across all sub-samples and pore variations (CSV export) + standalone cubic/non-cubic `.npy` / 1-col / 4-col `.txt` → `.vti` converter.
+### 1. ElevenLabs-Inspired Studio UI + Instant Light / Dark Mode Toggle
+- **Light Mode Default**: Crisp `#FFFFFF` canvas, `#FAFAFA` left navigation sidebar with `#ECECEE` hairline borders, jet-black `#0F0F10` rounded primary buttons, and geometric sans-serif typography (`Inter` / `Plus Jakarta Sans`).
+- **One-Click Light / Dark Mode Toggle**: Top-right header switch dynamically updates CSS variables, Matplotlib figures, and the full-screen circular loading modal between clean Light Mode and high-contrast Dark + Amber Mode.
+- **Theme-Aware Circular Loading Modal & Continuous "Beep-Beep" Completion Alarm**: Full-screen circular spinner overlay during heavy WSL2 runs followed by a continuous Web Audio API `"beep-beep"` alert (every 1.5 s) until dismissed via **"OK — Stop Alarm"**.
+
+### 2. Project-First, Zero-Manual-Setup Auto-Directory Workflow
+- **Home (`"What rock sample would you like to analyze?"`)**: Create new projects in seconds or resume **Pinned / Recent Projects** with live `Step 1/5` → `5/5 Completed` progress tracking.
+- **Native Windows Folder Picker from WSL2**: Click **`📁 Pilih Folder Data`** to open a native Windows `FolderBrowserDialog` (`powershell.exe` + automatic `D:\...` → `/mnt/d/...` `wslpath` conversion), with text path input and detected-subfolder dropdown fallbacks.
+- **Automatic Dataset Scanner & Auto-Directory Provisioning**: Automatically detects `.raw` volumes vs. `BMP/TIFF/PNG` slice stacks (`Nx × Ny × Nz` header scan with zero full-stack RAM load) and provisions the entire project workspace automatically:
+  ```text
+  projects/<project_slug>/
+  ├── 01_subvolumes/
+  ├── 02_material/
+  ├── 03_physics/
+  │   ├── resistivity/
+  │   ├── elasticity/
+  │   └── permeability/
+  ├── 04_pnm/
+  ├── 05_paraview/
+  └── project.json
+  ```
+
+### 3. Strict 5-Step Gated Horizontal Pill Stepper
+A custom pill stepper (`1. Import & Slicing` → `2. Material` → `3. Physics Sim` → `4. Pore Network` → `5. Summary & ParaView`) enforces reproducible scientific progression verified against both `project.json` and physical output files:
+- **Step 2 (`Material`)** unlocks after Step 1 exports `*_pore_mask.npy` and Fortran `Data_*.txt` (`m3phase` 2-phase or 3-phase).
+- **Step 3 (`Physics Sim`)** unlocks after Step 2 saves porosity, 3-axis percolation, PSD, and GSD outputs.
+- **Step 4 (`Pore Network`)** unlocks **only after all three Step 3 solvers complete** (*Resistivity `amodel.f` ✓*, *Garboczi Elasticity `elas3d_mpi.f` ✓*, **and** *Palabos 3D Permeability ✓*), tracked by a live 3-solver checklist.
+- **Step 5 (`Summary & ParaView`)** unlocks after Step 4 extracts the 3D PNM and writes `05_paraview/*_pnm_network.vtk`.
+
+### 4. Dual Synchronized Coordinate & Dimension Controls (`Slider + Number Input`)
+- Every slicing dimension (`nx, ny, nz` or locked cube `N`) and starting coordinate (`X0, Y0, Z0`) pairs a **Slider** and a **Number Input** synchronized two-ways via `st.session_state` callbacks—drag for quick visual exploration or type exact voxel indices (e.g. `600`) with automatic safe bounds clamping.
+- Accompanied by 4 live **Volume Telemetry Cards** (original stack `Nx × Ny × Nz` & `mm`, sub-sample box & `%`, physical sub-volume `µm`, and RAM footprint `MB`) plus reusable **Pore Modeling Variation** generators across Steps 1–4.
 
 ---
 
@@ -43,11 +47,11 @@
 
 ### Prerequisites
 - **WSL2 Ubuntu** with Python 3.10+
-- **Fortran & OpenMPI** (for Tab 3 solvers):
+- **Fortran & OpenMPI** (for Step 3 solvers):
   ```bash
   sudo apt update && sudo apt install gfortran openmpi-bin libopenmpi-dev
   ```
-- **Palabos** compiled `permeability` binary (required only for Tab 3 LBM permeability runs)
+- **Palabos** compiled `permeability` binary (for Step 3 LBM permeability)
 
 ### Launch Studio
 ```bash
@@ -57,7 +61,7 @@ chmod +x start_studio.sh
 ./start_studio.sh
 ```
 
-Open **`http://localhost:8501`** in your browser. For a visual walkthrough, see [**`docs/Geotom_DRP_Localhost_Studio_User_Guide.pdf`**](docs/Geotom_DRP_Localhost_Studio_User_Guide.pdf).
+Open **`http://localhost:8501`** in your browser. Configure local solver paths once under **⚙️ Solver Settings** in the left sidebar.
 
 ---
 
@@ -66,9 +70,9 @@ Open **`http://localhost:8501`** in your browser. For a visual walkthrough, see 
 ```text
 geotom-drp-studio/
 ├── .streamlit/
-│   └── config.toml      # Dark slate + amber (#facc15) theme configuration
-├── app.py               # Streamlit v2.0 5-tab Digital Rock Physics workbench
-├── drp_engine.py        # Universal BMP/TIFF/.raw I/O, m3phase, pore variations, Fortran/Palabos runners & VTK/VTI exporters
+│   └── config.toml      # Default Light Mode Studio theme configuration
+├── app.py               # v3.0 Project-First UI, Light/Dark toggle, 5-step gated stepper & synced controls
+├── drp_engine.py        # Project auto-directory manager, Windows folder picker, universal DRP & Fortran/Palabos engine
 ├── requirements.txt     # Python dependencies (streamlit, numpy, scipy, matplotlib, pandas, pillow, scikit-image)
 ├── start_studio.sh      # Virtualenv bootstrap & Streamlit server launcher
 ├── docs/

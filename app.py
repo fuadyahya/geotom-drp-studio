@@ -1,6 +1,6 @@
 """
-Geotom DRP Localhost Studio v2.0 (Universal Edition)
-End-to-end Digital Rock Physics Streamlit Web Application for WSL2.
+Geotom DRP Localhost Studio — v3.0 (ElevenLabs-Inspired, Easy-Use Project Workflow)
+End-to-end Digital Rock Physics Streamlit Workbench for WSL2.
 
 Run on WSL2:
   ./start_studio.sh
@@ -14,7 +14,6 @@ from __future__ import annotations
 import contextlib
 import json
 import shutil
-import time
 from pathlib import Path
 from typing import Any
 
@@ -27,248 +26,29 @@ import streamlit.components.v1 as components
 import drp_engine as eng
 
 
-# ---------------------------------------------------------------------------
-# Page Config & Modern Dark + Amber (#facc15) Styling
-# ---------------------------------------------------------------------------
+APP_ROOT = Path(__file__).resolve().parent
+SETTINGS_FILE = APP_ROOT / ".studio_settings.json"
+
 st.set_page_config(
-    page_title="Geotom DRP Studio v2.0 — Universal Edition",
+    page_title="Geotom DRP Studio v3.0",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-CUSTOM_CSS = """
-<style>
-:root {
-    --drp-bg: #0b0f19;
-    --drp-panel: #131b2e;
-    --drp-card: #172036;
-    --drp-border: #26324d;
-    --drp-amber: #facc15;
-    --drp-amber-soft: rgba(250, 204, 21, 0.14);
-    --drp-text: #f8fafc;
-    --drp-muted: #94a3b8;
-    --drp-emerald: #10b981;
-}
-
-.block-container {
-    padding-top: 1.5rem !important;
-    padding-bottom: 2.5rem !important;
-}
-
-/* Primary Buttons: Crisp Amber with High-Contrast Dark Label */
-div.stButton > button[kind="primary"],
-div.stDownloadButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #facc15 0%, #eab308 100%) !important;
-    color: #0b0f19 !important;
-    font-weight: 700 !important;
-    border: 1px solid #fde047 !important;
-    border-radius: 8px !important;
-    box-shadow: 0 4px 14px rgba(250, 204, 21, 0.22) !important;
-    transition: all 0.16s ease-in-out !important;
-}
-div.stButton > button[kind="primary"]:hover {
-    background: linear-gradient(135deg, #fde047 0%, #facc15 100%) !important;
-    transform: translateY(-1px) !important;
-    box-shadow: 0 6px 18px rgba(250, 204, 21, 0.34) !important;
-}
-div.stButton > button[kind="primary"] p {
-    color: #0b0f19 !important;
-    font-weight: 700 !important;
-}
-
-/* Secondary Buttons */
-div.stButton > button[kind="secondary"] {
-    background-color: #172036 !important;
-    color: #f8fafc !important;
-    border: 1px solid #2d3b59 !important;
-    border-radius: 8px !important;
-}
-div.stButton > button[kind="secondary"]:hover {
-    border-color: #facc15 !important;
-    color: #facc15 !important;
-}
-
-/* Tabs Styling */
-button[data-baseweb="tab"] {
-    font-weight: 600 !important;
-    font-size: 0.95rem !important;
-    padding: 0.6rem 1rem !important;
-}
-button[data-baseweb="tab"][aria-selected="true"] {
-    color: #facc15 !important;
-}
-
-/* Studio Header Banner */
-.drp-hero {
-    background: linear-gradient(135deg, #131b2e 0%, #19243d 65%, #232a1c 100%);
-    border: 1px solid #2a3756;
-    border-left: 5px solid #facc15;
-    border-radius: 12px;
-    padding: 1.05rem 1.35rem;
-    margin-bottom: 1rem;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-}
-.drp-hero-title {
-    font-size: 1.55rem;
-    font-weight: 800;
-    color: #f8fafc;
-    margin: 0;
-    letter-spacing: -0.01em;
-}
-.drp-hero-sub {
-    font-size: 0.88rem;
-    color: #cbd5e1;
-    margin: 0.22rem 0 0 0;
-}
-.drp-badge {
-    display: inline-block;
-    background: rgba(250, 204, 21, 0.16);
-    color: #facc15;
-    border: 1px solid rgba(250, 204, 21, 0.45);
-    font-size: 0.75rem;
-    font-weight: 700;
-    padding: 0.22rem 0.62rem;
-    border-radius: 999px;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-}
-.drp-badge-cyan {
-    background: rgba(56, 189, 248, 0.15);
-    color: #38bdf8;
-    border: 1px solid rgba(56, 189, 248, 0.4);
-}
-
-/* Telemetry & Metric Cards */
-.drp-telemetry-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
-    gap: 0.75rem;
-    margin: 0.65rem 0 1.05rem 0;
-}
-.drp-tcard {
-    background: #151e33;
-    border: 1px solid #263350;
-    border-top: 3px solid #facc15;
-    border-radius: 10px;
-    padding: 0.8rem 0.95rem;
-}
-.drp-tcard-label {
-    font-size: 0.73rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: #94a3b8;
-    font-weight: 600;
-    margin-bottom: 0.25rem;
-}
-.drp-tcard-val {
-    font-size: 1.12rem;
-    font-weight: 800;
-    color: #f8fafc;
-    line-height: 1.25;
-}
-.drp-tcard-sub {
-    font-size: 0.78rem;
-    color: #facc15;
-    margin-top: 0.25rem;
-    font-weight: 500;
-}
-
-/* Info Box */
-.drp-infobox {
-    background: rgba(23, 32, 54, 0.85);
-    border: 1px solid #2b3a5a;
-    border-left: 4px solid #facc15;
-    border-radius: 8px;
-    padding: 0.75rem 1rem;
-    font-size: 0.88rem;
-    color: #e2e8f0;
-    margin: 0.5rem 0 0.85rem 0;
-}
-
-/* Completion Alarm Modal/Banner */
-.drp-alarm-box {
-    background: linear-gradient(135deg, rgba(250, 204, 21, 0.18) 0%, rgba(16, 185, 129, 0.15) 100%);
-    border: 2px solid #facc15;
-    border-radius: 12px;
-    padding: 0.95rem 1.2rem;
-    margin-bottom: 0.85rem;
-    box-shadow: 0 0 28px rgba(250, 204, 21, 0.22);
-    animation: drpPulseBorder 1.5s ease-in-out infinite;
-}
-@keyframes drpPulseBorder {
-    0%, 100% { box-shadow: 0 0 12px rgba(250, 204, 21, 0.20); }
-    50% { box-shadow: 0 0 28px rgba(250, 204, 21, 0.48); }
-}
-
-/* Full-screen Circular Loading Overlay */
-.drp-loading-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 999999;
-    background: rgba(7, 11, 20, 0.84);
-    backdrop-filter: blur(6px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-.drp-loading-modal {
-    background: #131b2e;
-    border: 2px solid #facc15;
-    border-radius: 16px;
-    padding: 2rem 2.5rem;
-    max-width: 460px;
-    width: 90%;
-    text-align: center;
-    box-shadow: 0 20px 55px rgba(0, 0, 0, 0.7), 0 0 35px rgba(250, 204, 21, 0.22);
-}
-.drp-circle-spinner {
-    width: 72px;
-    height: 72px;
-    margin: 0 auto 1.15rem auto;
-    border-radius: 50%;
-    border: 6px solid rgba(250, 204, 21, 0.16);
-    border-top-color: #facc15;
-    border-right-color: #fde047;
-    animation: drpSpin 0.85s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
-}
-@keyframes drpSpin {
-    to { transform: rotate(360deg); }
-}
-.drp-loading-title {
-    color: #f8fafc;
-    font-size: 1.15rem;
-    font-weight: 800;
-    margin-bottom: 0.4rem;
-}
-.drp-loading-detail {
-    color: #cbd5e1;
-    font-size: 0.88rem;
-    line-height: 1.45;
-}
-.drp-loading-tag {
-    display: inline-block;
-    margin-top: 0.85rem;
-    padding: 0.2rem 0.7rem;
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    color: #facc15;
-    background: rgba(250, 204, 21, 0.14);
-    border: 1px solid rgba(250, 204, 21, 0.35);
-    border-radius: 999px;
-}
-</style>
-"""
-st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
-
 
 # ---------------------------------------------------------------------------
-# Session State Initialization, Loading Overlay & Continuous Beep-Beep Alarm
+# Session State Defaults
 # ---------------------------------------------------------------------------
+if "theme" not in st.session_state:
+    st.session_state["theme"] = "light"  # ElevenLabs Light Mode default
+if "view_mode" not in st.session_state:
+    st.session_state["view_mode"] = "home"  # "home" | "workspace" | "settings"
+if "active_project_dir" not in st.session_state:
+    st.session_state["active_project_dir"] = ""
+if "active_step" not in st.session_state:
+    st.session_state["active_step"] = 1
+if "show_new_project" not in st.session_state:
+    st.session_state["show_new_project"] = False
 if "alarm_active" not in st.session_state:
     st.session_state["alarm_active"] = False
 if "alarm_title" not in st.session_state:
@@ -278,12 +58,405 @@ if "alarm_msg" not in st.session_state:
 if "alarm_nonce" not in st.session_state:
     st.session_state["alarm_nonce"] = 0
 
+studio_cfg = eng.load_studio_settings(SETTINGS_FILE)
+projects_root = Path(studio_cfg["projects_root"])
+projects_root.mkdir(parents=True, exist_ok=True)
+amodel_tpl = Path(studio_cfg["amodel_tpl"])
+elas_tpl = Path(studio_cfg["elas_tpl"])
+palabos_bin = Path(studio_cfg["palabos_bin"])
+n_cores = int(studio_cfg["n_cores"])
+
+
+# ---------------------------------------------------------------------------
+# 1. ElevenLabs-Inspired Theme CSS (Dynamic Light / Dark Mode)
+# ---------------------------------------------------------------------------
+def inject_theme_css(theme: str) -> None:
+    is_dark = theme == "dark"
+    vars_block = (
+        """
+        --bg-canvas: #0B0F19;
+        --bg-sidebar: #101624;
+        --bg-card: #151D30;
+        --bg-subtle: #1B253B;
+        --bg-input: #141C2E;
+        --border-soft: #232F48;
+        --border-strong: #2E3D5E;
+        --text-main: #F8FAFC;
+        --text-muted: #94A3B8;
+        --btn-pri-bg: #FACC15;
+        --btn-pri-fg: #0B0F19;
+        --btn-pri-hover: #FDE047;
+        --btn-sec-bg: #151D30;
+        --btn-sec-fg: #F8FAFC;
+        --btn-sec-hover: #1E2942;
+        --pill-done-bg: rgba(16, 185, 129, 0.14);
+        --pill-done-fg: #34D399;
+        --pill-lock-bg: #111726;
+        --pill-lock-fg: #64748B;
+        --accent-highlight: #FACC15;
+        --overlay-bg: rgba(7, 11, 20, 0.82);
+        --spinner-track: rgba(250, 204, 21, 0.18);
+        --spinner-head: #FACC15;
+        --shadow-card: 0 6px 22px rgba(0, 0, 0, 0.35);
+        """
+        if is_dark
+        else """
+        --bg-canvas: #FFFFFF;
+        --bg-sidebar: #FAFAFA;
+        --bg-card: #FFFFFF;
+        --bg-subtle: #F4F4F6;
+        --bg-input: #FFFFFF;
+        --border-soft: #ECECEE;
+        --border-strong: #E5E7EB;
+        --text-main: #0F0F10;
+        --text-muted: #6B7280;
+        --btn-pri-bg: #0F0F10;
+        --btn-pri-fg: #FFFFFF;
+        --btn-pri-hover: #27272A;
+        --btn-sec-bg: #FFFFFF;
+        --btn-sec-fg: #0F0F10;
+        --btn-sec-hover: #F4F4F5;
+        --pill-done-bg: #ECFDF5;
+        --pill-done-fg: #047857;
+        --pill-lock-bg: #F9FAFB;
+        --pill-lock-fg: #9CA3AF;
+        --accent-highlight: #0F0F10;
+        --overlay-bg: rgba(255, 255, 255, 0.84);
+        --spinner-track: #E5E7EB;
+        --spinner-head: #0F0F10;
+        --shadow-card: 0 2px 10px rgba(15, 15, 16, 0.04);
+        """
+    )
+
+    st.markdown(
+        f"""
+        <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+
+        :root {{
+            {vars_block}
+        }}
+
+        html, body, [data-testid="stAppViewContainer"], .stApp {{
+            background-color: var(--bg-canvas) !important;
+            color: var(--text-main) !important;
+            font-family: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
+        }}
+
+        [data-testid="stHeader"] {{
+            background-color: transparent !important;
+        }}
+
+        [data-testid="stSidebar"] {{
+            background-color: var(--bg-sidebar) !important;
+            border-right: 1px solid var(--border-soft) !important;
+        }}
+        [data-testid="stSidebar"] * {{
+            color: var(--text-main);
+        }}
+
+        .block-container {{
+            padding-top: 1.35rem !important;
+            padding-bottom: 3rem !important;
+            max-width: 1280px !important;
+        }}
+
+        h1, h2, h3, h4 {{
+            font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif !important;
+            letter-spacing: -0.02em !important;
+            color: var(--text-main) !important;
+        }}
+
+        p, label, span, div {{
+            color: var(--text-main);
+        }}
+        .stCaption, [data-testid="stCaptionContainer"] p {{
+            color: var(--text-muted) !important;
+        }}
+
+        /* Inputs, Selectboxes & Number Inputs */
+        [data-baseweb="input"], [data-baseweb="base-input"], [data-baseweb="select"] > div {{
+            background-color: var(--bg-input) !important;
+            color: var(--text-main) !important;
+            border-color: var(--border-strong) !important;
+            border-radius: 10px !important;
+        }}
+        input {{
+            color: var(--text-main) !important;
+        }}
+
+        /* Expanders & Metric Containers */
+        [data-testid="stExpander"] {{
+            background-color: var(--bg-card) !important;
+            border: 1px solid var(--border-strong) !important;
+            border-radius: 12px !important;
+        }}
+        [data-testid="stMetric"] {{
+            background-color: var(--bg-card) !important;
+            border: 1px solid var(--border-soft) !important;
+            border-radius: 12px !important;
+            padding: 0.75rem 0.95rem !important;
+            box-shadow: var(--shadow-card);
+        }}
+        [data-testid="stMetricLabel"] p {{
+            color: var(--text-muted) !important;
+            font-weight: 500 !important;
+        }}
+        [data-testid="stMetricValue"] div {{
+            color: var(--text-main) !important;
+            font-weight: 700 !important;
+            letter-spacing: -0.02em !important;
+        }}
+
+        /* Primary Action Buttons (Jet-Black #0F0F10 in Light Mode / Amber in Dark Mode) */
+        div.stButton > button[kind="primary"],
+        div.stDownloadButton > button[kind="primary"] {{
+            background: var(--btn-pri-bg) !important;
+            color: var(--btn-pri-fg) !important;
+            border: 1px solid var(--btn-pri-bg) !important;
+            border-radius: 10px !important;
+            font-weight: 600 !important;
+            padding: 0.5rem 1.05rem !important;
+            transition: all 0.15s ease !important;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08) !important;
+        }}
+        div.stButton > button[kind="primary"] p,
+        div.stDownloadButton > button[kind="primary"] p {{
+            color: var(--btn-pri-fg) !important;
+            font-weight: 600 !important;
+        }}
+        div.stButton > button[kind="primary"]:hover,
+        div.stDownloadButton > button[kind="primary"]:hover {{
+            background: var(--btn-pri-hover) !important;
+            border-color: var(--btn-pri-hover) !important;
+            transform: translateY(-1px);
+        }}
+
+        /* Secondary / Pill Buttons */
+        div.stButton > button[kind="secondary"],
+        div.stDownloadButton > button[kind="secondary"] {{
+            background-color: var(--btn-sec-bg) !important;
+            color: var(--btn-sec-fg) !important;
+            border: 1px solid var(--border-strong) !important;
+            border-radius: 10px !important;
+            font-weight: 500 !important;
+            transition: all 0.14s ease !important;
+        }}
+        div.stButton > button[kind="secondary"] p {{
+            color: var(--btn-sec-fg) !important;
+        }}
+        div.stButton > button[kind="secondary"]:hover:not(:disabled) {{
+            background-color: var(--btn-sec-hover) !important;
+            border-color: var(--text-main) !important;
+        }}
+        div.stButton > button:disabled {{
+            background-color: var(--pill-lock-bg) !important;
+            border: 1px solid var(--border-soft) !important;
+            opacity: 0.65 !important;
+            cursor: not-allowed !important;
+        }}
+        div.stButton > button:disabled p {{
+            color: var(--pill-lock-fg) !important;
+        }}
+
+        /* ElevenLabs Cards & Surfaces */
+        .el-topbar {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 0.85rem;
+            margin-bottom: 1.15rem;
+            border-bottom: 1px solid var(--border-soft);
+        }}
+        .el-brand {{
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }}
+        .el-brand-dot {{
+            width: 11px;
+            height: 11px;
+            border-radius: 3px;
+            background: var(--btn-pri-bg);
+            display: inline-block;
+        }}
+        .el-brand-name {{
+            font-size: 1.05rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: var(--text-main);
+        }}
+        .el-pill {{
+            display: inline-block;
+            padding: 0.18rem 0.58rem;
+            font-size: 0.72rem;
+            font-weight: 600;
+            border-radius: 999px;
+            background: var(--bg-subtle);
+            color: var(--text-muted);
+            border: 1px solid var(--border-soft);
+        }}
+        .el-pill-done {{
+            background: var(--pill-done-bg);
+            color: var(--pill-done-fg);
+            border-color: transparent;
+        }}
+
+        .el-hero-title {{
+            font-size: 2.05rem;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            color: var(--text-main);
+            margin: 0.35rem 0 0.35rem 0;
+            line-height: 1.18;
+        }}
+        .el-hero-sub {{
+            font-size: 0.96rem;
+            color: var(--text-muted);
+            margin-bottom: 1.35rem;
+        }}
+
+        .el-card {{
+            background: var(--bg-card);
+            border: 1px solid var(--border-strong);
+            border-radius: 14px;
+            padding: 1.1rem 1.25rem;
+            margin-bottom: 0.85rem;
+            box-shadow: var(--shadow-card);
+        }}
+        .el-card-subtle {{
+            background: var(--bg-subtle);
+            border: 1px solid var(--border-soft);
+            border-radius: 12px;
+            padding: 0.85rem 1.05rem;
+            margin: 0.55rem 0 0.9rem 0;
+            font-size: 0.88rem;
+            color: var(--text-main);
+        }}
+
+        /* 4-Card Telemetry Grid */
+        .el-telemetry-grid {{
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 0.75rem;
+            margin: 0.75rem 0 1.1rem 0;
+        }}
+        .el-tcard {{
+            background: var(--bg-card);
+            border: 1px solid var(--border-strong);
+            border-radius: 12px;
+            padding: 0.85rem 1rem;
+            box-shadow: var(--shadow-card);
+        }}
+        .el-tcard-label {{
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }}
+        .el-tcard-val {{
+            font-size: 1.14rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: var(--text-main);
+        }}
+        .el-tcard-sub {{
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            margin-top: 0.22rem;
+        }}
+
+        /* Progress Bar */
+        .el-prog-track {{
+            width: 100%;
+            height: 6px;
+            background: var(--bg-subtle);
+            border-radius: 999px;
+            overflow: hidden;
+            margin: 0.5rem 0;
+        }}
+        .el-prog-fill {{
+            height: 100%;
+            background: var(--btn-pri-bg);
+            border-radius: 999px;
+        }}
+
+        /* Full-Screen Theme-Aware Circular Loading Overlay */
+        .drp-loading-backdrop {{
+            position: fixed;
+            inset: 0;
+            z-index: 999999;
+            background: var(--overlay-bg);
+            backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }}
+        .drp-loading-modal {{
+            background: var(--bg-card);
+            border: 1px solid var(--border-strong);
+            border-radius: 18px;
+            padding: 2.1rem 2.5rem;
+            max-width: 440px;
+            width: 90%;
+            text-align: center;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.16);
+        }}
+        .drp-circle-spinner {{
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 1.15rem auto;
+            border-radius: 50%;
+            border: 5px solid var(--spinner-track);
+            border-top-color: var(--spinner-head);
+            border-right-color: var(--spinner-head);
+            animation: drpSpin 0.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+        }}
+        @keyframes drpSpin {{
+            to {{ transform: rotate(360deg); }}
+        }}
+        .drp-loading-title {{
+            color: var(--text-main);
+            font-size: 1.1rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            margin-bottom: 0.35rem;
+        }}
+        .drp-loading-detail {{
+            color: var(--text-muted);
+            font-size: 0.87rem;
+            line-height: 1.45;
+        }}
+
+        /* Completion Alarm Banner */
+        .drp-alarm-banner {{
+            background: var(--bg-card);
+            border: 2px solid var(--btn-pri-bg);
+            border-radius: 14px;
+            padding: 0.95rem 1.2rem;
+            margin-bottom: 0.9rem;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.10);
+        }}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+inject_theme_css(st.session_state["theme"])
+
+
+# ---------------------------------------------------------------------------
+# Loading Popup, Continuous Beep-Beep Alarm & Plot Styler
+# ---------------------------------------------------------------------------
 loading_overlay_slot = st.empty()
 
 
 @contextlib.contextmanager
-def circular_loading_popup(title: str, detail: str = "Mohon tunggu hingga komputasi WSL2 selesai..."):
-    """Full-screen translucent modal overlay with an animated circular amber spinner."""
+def circular_loading_popup(title: str, detail: str = "Running computation on WSL2..."):
+    """Theme-aware full-screen modal overlay with animated circular spinner."""
     loading_overlay_slot.markdown(
         f"""
         <div class="drp-loading-backdrop">
@@ -291,7 +464,6 @@ def circular_loading_popup(title: str, detail: str = "Mohon tunggu hingga komput
                 <div class="drp-circle-spinner"></div>
                 <div class="drp-loading-title">{title}</div>
                 <div class="drp-loading-detail">{detail}</div>
-                <div class="drp-loading-tag">COMPUTING ON WSL2...</div>
             </div>
         </div>
         """,
@@ -304,7 +476,6 @@ def circular_loading_popup(title: str, detail: str = "Mohon tunggu hingga komput
 
 
 def trigger_completion_alarm(title: str, message: str) -> None:
-    """Activates continuous Web Audio 'beep-beep' alarm until user clicks 'OK — Stop Alarm'."""
     st.session_state["alarm_active"] = True
     st.session_state["alarm_title"] = title
     st.session_state["alarm_msg"] = message
@@ -316,29 +487,24 @@ def _dismiss_alarm_callback() -> None:
 
 
 def render_alarm_banner(slot: Any) -> None:
-    """Renders completion banner + Web Audio continuous 1.5s 'beep-beep' loop if active."""
     if not st.session_state.get("alarm_active", False):
         return
     nonce = st.session_state.get("alarm_nonce", 1)
-    title = st.session_state.get("alarm_title", "Proses Selesai")
+    title = st.session_state.get("alarm_title", "Process Complete")
     msg = st.session_state.get("alarm_msg", "")
 
     with slot:
         st.markdown(
             f"""
-            <div class="drp-alarm-box">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;">
-                    <div>
-                        <div style="color:#facc15;font-weight:800;font-size:1.05rem;">
-                            🔔 SELESAI: {title}
-                        </div>
-                        <div style="color:#f8fafc;font-size:0.88rem;margin-top:0.2rem;">
-                            {msg}
-                        </div>
-                        <div style="color:#94a3b8;font-size:0.76rem;margin-top:0.25rem;">
-                            Alarm suara <b>beep-beep</b> berbunyi setiap 1,5 detik sampai Anda menekan tombol <b>OK — Stop Alarm</b>.
-                        </div>
-                    </div>
+            <div class="drp-alarm-banner">
+                <div style="font-weight:700;font-size:1.0rem;letter-spacing:-0.01em;">
+                    🔔 {title}
+                </div>
+                <div style="font-size:0.88rem;margin-top:0.2rem;color:var(--text-muted);">
+                    {msg}
+                </div>
+                <div style="font-size:0.76rem;margin-top:0.25rem;color:var(--text-muted);">
+                    Continuous <b>beep-beep</b> audio alarm repeats every 1.5s until you click <b>OK — Stop Alarm</b>.
                 </div>
             </div>
             """,
@@ -351,7 +517,6 @@ def render_alarm_banner(slot: Any) -> None:
             use_container_width=True,
             on_click=_dismiss_alarm_callback,
         )
-        # Web Audio API continuous "beep-beep" every 1500 ms; cleans up immediately on unmount
         components.html(
             f"""
             <script>
@@ -378,12 +543,10 @@ def render_alarm_banner(slot: Any) -> None:
                     if (ctx.state === "suspended") {{
                         ctx.resume().catch(() => {{}});
                     }}
-                    // Classic double "beep-beep" alert
                     singleTone(880, 0.00, 0.13, 0.22);
                     singleTone(1046.5, 0.19, 0.15, 0.24);
                 }}
 
-                // Unlock audio context if browser requires gesture sync
                 try {{
                     if (window.parent && window.parent.document) {{
                         window.parent.document.addEventListener("pointerdown", function unlock() {{
@@ -410,8 +573,123 @@ def render_alarm_banner(slot: Any) -> None:
         )
 
 
+def style_plot_axes(fig: plt.Figure, axes_list: list[Any], theme: str | None = None) -> None:
+    """Styles Matplotlib figures cleanly to match Light or Dark mode."""
+    th = theme or st.session_state.get("theme", "light")
+    if th == "dark":
+        fig.patch.set_facecolor("#151D30")
+        for ax in axes_list:
+            ax.set_facecolor("#0F1626")
+            ax.title.set_color("#F8FAFC")
+            ax.xaxis.label.set_color("#CBD5E1")
+            ax.yaxis.label.set_color("#CBD5E1")
+            ax.tick_params(colors="#94A3B8")
+            for sp in ax.spines.values():
+                sp.set_color("#2B3A5A")
+    else:
+        fig.patch.set_facecolor("#FFFFFF")
+        for ax in axes_list:
+            ax.set_facecolor("#FAFAFA")
+            ax.title.set_color("#0F0F10")
+            ax.xaxis.label.set_color("#374151")
+            ax.yaxis.label.set_color("#374151")
+            ax.tick_params(colors="#6B7280")
+            for sp in ax.spines.values():
+                sp.set_color("#E5E7EB")
+
+
 # ---------------------------------------------------------------------------
-# Cached Lazy Sub-Volume Readers (Fast UI Preview without Full-Stack RAM Load)
+# Bidirectional Synced Slider + Number Input Helper
+# ---------------------------------------------------------------------------
+def synced_slider_number(
+    label: str,
+    base_key: str,
+    min_val: int,
+    max_val: int,
+    default_val: int,
+    step: int = 1,
+) -> int:
+    """
+    Renders a side-by-side Slider + Number Input pair synchronized two-ways via
+    `st.session_state` and `on_change` callbacks, safely clamped to `[min_val, max_val]`.
+    """
+    lo = int(min_val)
+    hi = int(max(min_val, max_val))
+    cur = int(np.clip(st.session_state.get(base_key, default_val), lo, hi))
+    sld_key = f"{base_key}__sld"
+    num_key = f"{base_key}__num"
+
+    st.session_state[base_key] = cur
+    st.session_state[sld_key] = int(np.clip(st.session_state.get(sld_key, cur), lo, hi))
+    st.session_state[num_key] = int(np.clip(st.session_state.get(num_key, cur), lo, hi))
+    # Keep both widgets aligned to canonical value on programmatic/preset updates
+    if st.session_state[sld_key] != cur:
+        st.session_state[sld_key] = cur
+    if st.session_state[num_key] != cur:
+        st.session_state[num_key] = cur
+
+    def _on_sld_change() -> None:
+        v = int(np.clip(st.session_state[sld_key], lo, hi))
+        st.session_state[base_key] = v
+        st.session_state[num_key] = v
+        st.session_state[sld_key] = v
+
+    def _on_num_change() -> None:
+        v = int(np.clip(st.session_state[num_key], lo, hi))
+        st.session_state[base_key] = v
+        st.session_state[sld_key] = v
+        st.session_state[num_key] = v
+
+    st.markdown(
+        f"<div style='font-size:0.82rem;font-weight:600;margin-bottom:0.15rem;'>{label} "
+        f"<span style='color:var(--text-muted);font-weight:400;'>[{lo} .. {hi}]</span></div>",
+        unsafe_allow_html=True,
+    )
+    c_sld, c_num = st.columns([2.2, 1.0])
+    if hi <= lo:
+        c_sld.caption(f"Fixed at `{lo}` (full axis)")
+        c_num.number_input(
+            label,
+            min_value=lo,
+            max_value=hi,
+            value=lo,
+            disabled=True,
+            label_visibility="collapsed",
+            key=f"{num_key}_fixed",
+        )
+        return lo
+
+    c_sld.slider(
+        label,
+        min_value=lo,
+        max_value=hi,
+        step=step,
+        key=sld_key,
+        on_change=_on_sld_change,
+        label_visibility="collapsed",
+    )
+    c_num.number_input(
+        label,
+        min_value=lo,
+        max_value=hi,
+        step=step,
+        key=num_key,
+        on_change=_on_num_change,
+        label_visibility="collapsed",
+    )
+    return int(st.session_state[base_key])
+
+
+def set_synced_value(base_key: str, val: int) -> None:
+    """Programmatically updates canonical value + both widget keys."""
+    iv = int(val)
+    st.session_state[base_key] = iv
+    st.session_state[f"{base_key}__sld"] = iv
+    st.session_state[f"{base_key}__num"] = iv
+
+
+# ---------------------------------------------------------------------------
+# Cached Lazy Sub-Volume Readers
 # ---------------------------------------------------------------------------
 @st.cache_data(max_entries=6, show_spinner=False)
 def cached_crop_sequence(
@@ -425,6 +703,7 @@ def cached_crop_sequence(
     ny: int,
     nz: int,
 ) -> np.ndarray:
+    _ = file_count
     scan = eng.scan_image_sequence_folder(folder, prefix_filter=prefix)
     if not scan["valid"]:
         raise RuntimeError(scan["error"])
@@ -460,271 +739,25 @@ def cached_crop_raw(
 
 
 # ---------------------------------------------------------------------------
-# Sidebar — Universal Input Scanner, Solver Paths & Active Sub-Sample Manager
+# Reusable Pore Modeling Variation Widget (Project v3.0 Layout)
 # ---------------------------------------------------------------------------
-default_seq_dir = (
-    "/mnt/d/Geotom/Recon_kering"
-    if Path("/mnt/d/Geotom/Recon_kering").exists()
-    else "/mnt/d/Geotom/UAS_Kirby"
-)
-default_raw_dir = "/mnt/d/Geotom/UAS_Kirby"
-
-with st.sidebar:
-    st.markdown("### ⚙️ Universal Data Input (WSL2)")
-    input_source = st.radio(
-        "Sumber Data 3D Batuan",
-        options=["BMP / TIFF Image Sequence (Folder)", "3D Raw Volume (.raw)"],
-        index=0 if not Path(default_raw_dir).exists() else 1,
-        help="Pilih folder slice 2D (.bmp/.tif/.tiff/.png) atau folder volume 3D (.raw).",
-    )
-
-    source_ready = False
-    orig_nx, orig_ny, orig_nz = 1000, 1000, 1000
-    bytes_per_vox = 1
-    seq_scan: dict[str, Any] = {}
-    ext_bin_scan: dict[str, Any] = {}
-    raw_primary_path: Path | None = None
-    raw_gray_path: Path | None = None
-    raw_dtype = "uint8"
-    seq_role = "Auto"
-    raw_single_role = "Pre-Segmented Binary (.raw)"
-
-    if input_source == "BMP / TIFF Image Sequence (Folder)":
-        seq_folder = st.text_input("Folder Image Sequence (WSL2)", value=default_seq_dir)
-        seq_prefix = st.text_input(
-            "Filter Prefix Nama File (opsional)",
-            value="",
-            placeholder="contoh: gambar__rec atau slice_",
-        )
-        seq_scan = eng.scan_image_sequence_folder(seq_folder, prefix_filter=seq_prefix)
-        if not seq_scan["valid"]:
-            st.error(seq_scan["error"])
-        else:
-            source_ready = True
-            orig_nx, orig_ny, orig_nz = seq_scan["dims"]
-            st.success(
-                f"Terdeteksi **{orig_nx} × {orig_ny} × {orig_nz}** slice "
-                f"({seq_scan['ext_summary']}, {seq_scan['total_disk_mb']} MB)"
-            )
-            default_role_idx = 1 if seq_scan["is_binary_like"] else 0
-            seq_role = st.selectbox(
-                "Tipe Intensitas Folder Utama",
-                options=[
-                    "Grayscale CT → Segmentasi Otsu / Threshold",
-                    "Pre-Segmented Binary / Multi-Phase Image",
-                ],
-                index=default_role_idx,
-            )
-            use_ext_bin_seq = st.checkbox(
-                "Sandingkan dengan Folder Binary Terpisah",
-                value=False,
-                help="Aktifkan jika Anda memiliki folder binary hasil segmentasi terpisah dengan ukuran sama.",
-            )
-            if use_ext_bin_seq:
-                default_bin_seq = (
-                    "/mnt/d/Geotom/original_sat1"
-                    if Path("/mnt/d/Geotom/original_sat1").exists()
-                    else seq_folder
-                )
-                ext_bin_folder = st.text_input("Folder Sequence Binary", value=default_bin_seq)
-                ext_bin_scan = eng.scan_image_sequence_folder(ext_bin_folder)
-                if not ext_bin_scan["valid"]:
-                    st.warning(ext_bin_scan["error"])
-    else:
-        raw_folder = st.text_input("Folder Data .raw (WSL2)", value=default_raw_dir)
-        raw_scan = eng.scan_raw_folder(raw_folder)
-        if not raw_scan["valid"]:
-            st.error(raw_scan["error"])
-        else:
-            raw_items = raw_scan["files"]
-            raw_names = [it["name"] for it in raw_items]
-            # Smart default selection (keep Kirby binary + grayscale pairing automatic if present)
-            bin_idx = next(
-                (i for i, n in enumerate(raw_names) if "bin" in n.lower()),
-                0,
-            )
-            prim_name = st.selectbox(
-                "File .raw Utama (Binary atau Grayscale)",
-                options=raw_names,
-                index=bin_idx,
-            )
-            prim_item = raw_items[raw_names.index(prim_name)]
-            raw_primary_path = prim_item["path"]
-
-            gray_opts = ["(Tidak Ada — Gunakan 1 File .raw Saja)"] + raw_names
-            default_gray_idx = 0
-            for i, n in enumerate(raw_names, start=1):
-                if ("gray" in n.lower() or "filter" in n.lower()) and n != prim_name:
-                    default_gray_idx = i
-                    break
-            sec_name = st.selectbox(
-                "File .raw Pembanding Grayscale (opsional)",
-                options=gray_opts,
-                index=default_gray_idx,
-            )
-            if sec_name != gray_opts[0]:
-                raw_gray_path = raw_items[raw_names.index(sec_name)]["path"]
-            else:
-                raw_single_role = st.selectbox(
-                    "Peran File .raw Utama",
-                    options=[
-                        "Pre-Segmented Binary (.raw)",
-                        "Grayscale (.raw) → Segmentasi Otsu / Threshold",
-                    ],
-                    index=0 if "bin" in prim_name.lower() else 1,
-                )
-
-            raw_dtype = st.selectbox("Tipe Data Voxel (.raw)", options=["uint8", "uint16", "float32"], index=0)
-            bytes_per_vox = {"uint8": 1, "uint16": 2, "float32": 4}[raw_dtype]
-            inferred_n = prim_item["inferred_cube"].get(raw_dtype)
-            def_dim = int(inferred_n) if inferred_n else 1000
-
-            dc1, dc2, dc3 = st.columns(3)
-            orig_nx = int(dc1.number_input("Nx Asli", min_value=16, max_value=4096, value=def_dim, step=10))
-            orig_ny = int(dc2.number_input("Ny Asli", min_value=16, max_value=4096, value=def_dim, step=10))
-            orig_nz = int(dc3.number_input("Nz Asli", min_value=16, max_value=4096, value=def_dim, step=10))
-
-            expected_bytes = orig_nx * orig_ny * orig_nz * bytes_per_vox
-            if prim_item["size_bytes"] < expected_bytes:
-                st.error(
-                    f"Ukuran file `{prim_name}` ({prim_item['size_bytes']:,} B) lebih kecil dari "
-                    f"`Nx*Ny*Nz*{bytes_per_vox}` ({expected_bytes:,} B). Sesuaikan dimensi/dtype."
-                )
-            else:
-                source_ready = True
-                if inferred_n:
-                    st.caption(f"Auto-detected kubus `{inferred_n}³` ({prim_item['size_mb']} MB).")
-
-    st.divider()
-    st.markdown("### 🔬 Resolusi & Konvensi Pori")
-    vc1, vc2 = st.columns([1.1, 1.0])
-    voxel_um = float(
-        vc1.number_input("Resolusi Voxel (µm)", min_value=0.05, max_value=200.0, value=2.25, step=0.05)
-    )
-    pore_is_zero = vc2.checkbox(
-        "Gelap / 0 = Pori",
-        value=True,
-        help="Centang jika pori bernilai gelap/0 (standar CT grayscale & binary Kirby). Matikan jika putih/255 = pori.",
-    )
-    work_root = Path(
-        st.text_input("Folder Output Kerja (Workspace)", value="/mnt/d/Geotom/UAS_Kirby/workspace")
-    )
-    work_root.mkdir(parents=True, exist_ok=True)
-
-    st.divider()
-    st.markdown("### 🛠️ Path Solver Lokal (WSL2)")
-    amodel_tpl = Path(st.text_input("Template amodel.f", value="/mnt/d/Geotom/electricity/amodel.f"))
-    elas_tpl = Path(st.text_input("Template elas3d_mpi.f", value="/mnt/d/Geotom/elasticity/elas3d_mpi.f"))
-    palabos_bin = Path(
-        st.text_input(
-            "Binary Palabos permeability",
-            value=str(Path.home() / "palabos/examples/tutorial/permeability/permeability"),
-        )
-    )
-    n_cores = st.slider("Jumlah Core MPI (mpirun -np)", min_value=1, max_value=8, value=4)
-
-    st.divider()
-    st.markdown("### 📦 Sub-Sampel Aktif")
-    existing_subs = sorted(
-        [p.name for p in work_root.iterdir() if p.is_dir() and (p / "pore_mask.npy").exists()],
-        key=eng.natural_sort_key,
-    )
-    if "active_sub" not in st.session_state:
-        st.session_state["active_sub"] = existing_subs[0] if existing_subs else "Sub_01"
-
-    if existing_subs:
-        cur_idx = (
-            existing_subs.index(st.session_state["active_sub"])
-            if st.session_state["active_sub"] in existing_subs
-            else 0
-        )
-        picked_sub = st.selectbox("Pilih Sub-Sampel Tersimpan", options=existing_subs, index=cur_idx)
-        if picked_sub != st.session_state["active_sub"]:
-            st.session_state["active_sub"] = picked_sub
-        sub_name = st.session_state["active_sub"]
-    else:
-        sub_name = st.text_input("Nama Sub-Sampel Aktif", value=st.session_state["active_sub"])
-        st.session_state["active_sub"] = sub_name
-
-
-# ---------------------------------------------------------------------------
-# Workspace Helpers & Reusable Pore Modeling Variation Widget
-# ---------------------------------------------------------------------------
-def get_sub_dir(name: str) -> Path:
-    d = work_root / name
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
-def load_summary(name: str) -> dict[str, Any]:
-    p = get_sub_dir(name) / "summary.json"
-    if p.exists():
-        try:
-            return json.loads(p.read_text(encoding="utf-8"))
-        except Exception:
-            pass
-    return {"sub_name": name}
-
-
-def save_summary(name: str, updates: dict[str, Any]) -> dict[str, Any]:
-    s = load_summary(name)
-    s.update(updates)
-    (get_sub_dir(name) / "summary.json").write_text(json.dumps(s, indent=2), encoding="utf-8")
-    return s
-
-
-def get_sub_dimensions(name: str) -> tuple[int, int, int, float, int]:
-    """Returns exact (nx, ny, nz, voxel_um, nphase) for a saved sub-sample without assuming 100^3."""
-    sdir = get_sub_dir(name)
-    summ = load_summary(name)
-    vox = float(summ.get("voxel_um", voxel_um))
-    nph = int(summ.get("nphase", 2))
-    mask_p = sdir / "pore_mask.npy"
-    if mask_p.exists():
-        shape_zyx = np.load(mask_p, mmap_mode="r").shape
-        return int(shape_zyx[2]), int(shape_zyx[1]), int(shape_zyx[0]), vox, nph
-    raw_sz = summ.get("size", 100)
-    fallback_n = int(raw_sz) if isinstance(raw_sz, (int, float)) else 100
-    nx_s = int(summ.get("nx", fallback_n))
-    ny_s = int(summ.get("ny", fallback_n))
-    nz_s = int(summ.get("nz", fallback_n))
-    return nx_s, ny_s, nz_s, vox, nph
-
-
-def style_dark_axes(fig: plt.Figure, axes_list: list[Any]) -> None:
-    """Applies clean dark/slate styling with amber highlights to Matplotlib figures."""
-    fig.patch.set_facecolor("#131b2e")
-    for ax in axes_list:
-        ax.set_facecolor("#0f1626")
-        ax.title.set_color("#f8fafc")
-        ax.xaxis.label.set_color("#cbd5e1")
-        ax.yaxis.label.set_color("#cbd5e1")
-        ax.tick_params(colors="#94a3b8")
-        for spine in ax.spines.values():
-            spine.set_color("#2b3a5a")
-
-
-def render_pore_variation_widget(context_key: str, current_sub: str) -> None:
-    """
-    Reusable 'Pore Modeling Variation' expander widget placed across Material, Resistivity,
-    Elasticity, Permeability, and PNM tabs.
-    """
-    sdir = get_sub_dir(current_sub)
-    mask_path = sdir / "pore_mask.npy"
+def render_project_pore_variation_widget(context_key: str, project_dir: Path, active_sub: str) -> None:
+    d01 = project_dir / "01_subvolumes"
+    mask_path = d01 / f"{active_sub}_pore_mask.npy"
     if not mask_path.exists():
         return
 
-    with st.expander(
-        f"🧬 Pore Modeling Variation — Buat Variasi Struktur Pori dari `{current_sub}`",
-        expanded=False,
-    ):
+    meta = eng.load_project(project_dir)
+    proj_vox = float(meta.get("voxel_um", 2.25))
+
+    with st.expander(f"🧬 Pore Modeling Variation — Create Modified Pore Structure from `{active_sub}`", expanded=False):
         st.caption(
-            "Simulasikan efek diagenesis (pelarutan/sementasi), penghalusan morfologi, atau rekahan mikro planar "
-            "(micro-fracture), simpan otomatis sebagai sub-sampel baru (`Data_*.txt`, `.dat`, `.vti`), lalu bandingkan di Tab 5."
+            "Generate diagenetic or fractured pore variations (Dissolution, Cementation, Opening/Closing, "
+            "or Synthetic Planar Micro-Fractures). Automatically exports `Data_*.txt`, `.dat`, and `.vti` inside this project."
         )
-        vc1, vc2, vc3 = st.columns([1.5, 1.1, 1.3])
+        vc1, vc2, vc3 = st.columns([1.6, 1.1, 1.3])
         var_type = vc1.selectbox(
-            "Jenis Modifikasi Struktur Pori",
+            "Variation Operator",
             options=[
                 "Dissolution (Pore Dilation)",
                 "Cementation (Pore Erosion)",
@@ -749,53 +782,45 @@ def render_pore_variation_widget(context_key: str, current_sub: str) -> None:
 
         if var_type == "Synthetic Planar Micro-Fracture":
             frac_plane = vc2.selectbox(
-                "Bidang Rekahan",
+                "Fracture Plane",
                 options=["XY (Normal Z)", "XZ (Normal Y)", "YZ (Normal X)"],
                 key=f"pvar_plane_{context_key}",
             )
             fc1, fc2 = st.columns(2)
-            frac_ap = int(
-                fc1.slider("Aperture Rekahan (voxel)", 1, 8, 2, key=f"pvar_ap_{context_key}")
-            )
-            frac_pos = int(
-                fc2.slider("Posisi Bidang (%)", 10, 90, 50, step=5, key=f"pvar_pos_{context_key}")
-            )
-            plane_short = frac_plane.split()[0]
-            suggested_name = f"{current_sub}_frac{plane_short}{frac_ap}"
+            frac_ap = int(fc1.slider("Fracture Aperture (vox)", 1, 8, 2, key=f"pvar_ap_{context_key}"))
+            frac_pos = int(fc2.slider("Plane Position (%)", 10, 90, 50, step=5, key=f"pvar_pos_{context_key}"))
+            suggested_name = f"{active_sub}_frac{frac_plane.split()[0]}{frac_ap}"
         else:
-            iters = int(
-                vc2.slider("Radius / Iterasi (voxel)", 1, 5, 1, key=f"pvar_iter_{context_key}")
-            )
-            suggested_name = f"{current_sub}_{suffix_map[var_type]}{iters}"
+            iters = int(vc2.slider("Radius / Iterations (vox)", 1, 5, 1, key=f"pvar_iter_{context_key}"))
+            suggested_name = f"{active_sub}_{suffix_map[var_type]}{iters}"
 
         new_var_name = vc3.text_input(
-            "Nama Sub-Sampel Variasi Baru",
+            "New Variation Sub-Sample Name",
             value=suggested_name,
             key=f"pvar_name_{context_key}",
         ).strip()
 
-        activate_after = st.checkbox(
-            "Langsung aktifkan sub-sampel variasi ini setelah dibuat",
+        switch_immediately = st.checkbox(
+            "Switch active sub-sample to this variation after generating",
             value=True,
-            key=f"pvar_act_{context_key}",
+            key=f"pvar_sw_{context_key}",
         )
 
         if st.button(
-            f"⚡ Generate & Simpan Variasi `{new_var_name}`",
+            f"Generate Variation `{new_var_name}`",
             key=f"pvar_btn_{context_key}",
             type="secondary",
             use_container_width=True,
         ):
             if not new_var_name:
-                st.error("Nama sub-sampel variasi tidak boleh kosong.")
+                st.error("Sub-sample name cannot be empty.")
             else:
                 with circular_loading_popup(
-                    f"Membangun Variasi Pori: {new_var_name}",
-                    f"Menerapkan {var_type} pada {current_sub} serta mengekspor Data.txt, Palabos .dat & ParaView .vti...",
+                    f"Generating Pore Variation `{new_var_name}`",
+                    f"Applying {var_type} to `{active_sub}` and writing solver & ParaView files...",
                 ):
                     base_mask = np.load(mask_path)
-                    base_summ = load_summary(current_sub)
-                    sub_vox = float(base_summ.get("voxel_um", voxel_um))
+                    base_info = meta.get("subsamples", {}).get(active_sub, {})
                     phi_before = float(base_mask.mean()) * 100.0
 
                     new_mask, desc = eng.apply_pore_variation(
@@ -807,668 +832,1063 @@ def render_pore_variation_widget(context_key: str, current_sub: str) -> None:
                         fracture_pos_pct=frac_pos,
                     )
                     phi_after = float(new_mask.mean()) * 100.0
+                    prev_active = meta.get("active_sub", active_sub)
 
-                    eng.save_subvolume_bundle(
-                        sub_dir=get_sub_dir(new_var_name),
+                    eng.save_project_subvolume(
+                        project_dir=project_dir,
                         sub_name=new_var_name,
                         pore_mask=new_mask,
-                        voxel_um=sub_vox,
+                        voxel_um=float(base_info.get("voxel_um", proj_vox)),
                         extra_summary={
-                            "parent_sample": current_sub,
+                            "parent_sample": active_sub,
                             "variation_type": desc,
                             "porosity_parent_pct": round(phi_before, 3),
                             "porosity_delta_pct": round(phi_after - phi_before, 3),
-                            "x0": base_summ.get("x0"),
-                            "y0": base_summ.get("y0"),
-                            "z0": base_summ.get("z0"),
+                            "x0": base_info.get("x0"),
+                            "y0": base_info.get("y0"),
+                            "z0": base_info.get("z0"),
                         },
                     )
-                    if activate_after:
-                        st.session_state["active_sub"] = new_var_name
+                    if not switch_immediately:
+                        m_reload = eng.load_project(project_dir)
+                        m_reload["active_sub"] = prev_active
+                        eng.save_project(project_dir, m_reload)
 
                 trigger_completion_alarm(
-                    f"Variasi Pori `{new_var_name}` Berhasil Dibuat",
-                    f"{desc} | Porositas berubah dari {phi_before:.2f}% → {phi_after:.2f}% "
-                    f"(Δφ = {phi_after - phi_before:+.2f}%).",
+                    f"Pore Variation `{new_var_name}` Ready",
+                    f"{desc} | Porosity shifted from {phi_before:.2f}% → {phi_after:.2f}% (Δφ = {phi_after - phi_before:+.2f}%).",
                 )
-                if activate_after:
-                    st.rerun()
+                st.rerun()
 
 
 # ---------------------------------------------------------------------------
-# Hero Header & Top Completion Alarm Slot
+# Navigation Helpers
 # ---------------------------------------------------------------------------
-active_nx, active_ny, active_nz, active_vox, active_nphase = get_sub_dimensions(sub_name)
-has_active_bundle = (get_sub_dir(sub_name) / "pore_mask.npy").exists()
-active_badge_txt = (
-    f"Active: {sub_name} ({active_nx}×{active_ny}×{active_nz}, {active_nphase}-Phase)"
-    if has_active_bundle
-    else f"Target: {sub_name} (Belum Diekstrak)"
+def open_project_workspace(project_dir: str | Path) -> None:
+    pdir = Path(project_dir)
+    meta = eng.load_project(pdir)
+    gates = eng.verify_project_gates(pdir, meta.get("active_sub"))
+    st.session_state["active_project_dir"] = str(pdir)
+    st.session_state["view_mode"] = "workspace"
+    st.session_state["active_step"] = gates["max_unlocked"]
+
+
+def _toggle_theme_callback() -> None:
+    st.session_state["theme"] = "dark" if st.session_state.get("theme", "light") == "light" else "light"
+
+
+# ---------------------------------------------------------------------------
+# Left Sidebar — Compact ElevenLabs Navigation
+# ---------------------------------------------------------------------------
+all_projects = eng.list_projects(projects_root)
+has_valid_active_proj = (
+    bool(st.session_state["active_project_dir"])
+    and (Path(st.session_state["active_project_dir"]) / "project.json").exists()
 )
+if not has_valid_active_proj and all_projects:
+    st.session_state["active_project_dir"] = all_projects[0]["project_dir"]
+    has_valid_active_proj = True
 
-st.markdown(
-    f"""
-    <div class="drp-hero">
-        <div>
-            <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
-                <h1 class="drp-hero-title">Geotom DRP Localhost Studio</h1>
-                <span class="drp-badge">v2.0 Universal Edition</span>
-                <span class="drp-badge drp-badge-cyan">{active_badge_txt}</span>
+with st.sidebar:
+    st.markdown(
+        """
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:0.2rem 0 0.9rem 0;">
+            <div style="display:flex;align-items:center;gap:0.5rem;">
+                <span class="el-brand-dot"></span>
+                <span style="font-weight:800;font-size:1.05rem;letter-spacing:-0.02em;">Geotom DRP</span>
             </div>
-            <p class="drp-hero-sub">
-                Universal 3D Rock Physics Workbench: Lazy BMP/TIFF &amp; .raw Slicing • Octave <code>m3phase</code> •
-                Material PSD/GSD • Garboczi <code>elas3d_mpi.f</code>, <code>amodel.f</code> &amp; Palabos LBM • PNM &amp; ParaView
-            </p>
+            <span class="el-pill">v3.0</span>
         </div>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+        """,
+        unsafe_allow_html=True,
+    )
 
-# Top-level slot populated at end of script so alarms appear immediately on the same run
+    if st.button(
+        "🏠  Home (Projects)",
+        type="primary" if st.session_state["view_mode"] == "home" else "secondary",
+        use_container_width=True,
+    ):
+        st.session_state["view_mode"] = "home"
+        st.rerun()
+
+    active_proj_label = "🧪  Active Project"
+    if has_valid_active_proj:
+        try:
+            ap_meta = eng.load_project(st.session_state["active_project_dir"])
+            active_proj_label = f"🧪  {ap_meta['project_name'][:20]}"
+        except Exception:
+            pass
+
+    if st.button(
+        active_proj_label,
+        type="primary" if st.session_state["view_mode"] == "workspace" else "secondary",
+        disabled=not has_valid_active_proj,
+        use_container_width=True,
+    ):
+        st.session_state["view_mode"] = "workspace"
+        st.rerun()
+
+    if st.button(
+        "⚙️  Solver Settings",
+        type="primary" if st.session_state["view_mode"] == "settings" else "secondary",
+        use_container_width=True,
+    ):
+        st.session_state["view_mode"] = "settings"
+        st.rerun()
+
+    st.divider()
+    st.caption("PINNED / RECENT PROJECTS")
+    if not all_projects:
+        st.caption("No projects yet. Click **+ New Project** on Home.")
+    else:
+        for pm in all_projects[:8]:
+            pin_icon = "★" if pm.get("pinned") else "○"
+            g_info = pm.get("_gates", {})
+            done_n = g_info.get("completed_count", 0)
+            if st.button(
+                f"{pin_icon} {pm['project_name'][:18]}  ({done_n}/5)",
+                key=f"sb_proj_{pm['slug']}",
+                type="secondary",
+                use_container_width=True,
+            ):
+                open_project_workspace(pm["project_dir"])
+                st.rerun()
+
+
+# ---------------------------------------------------------------------------
+# Top Header Bar with Light / Dark Mode Toggle (Top-Right)
+# ---------------------------------------------------------------------------
+hdr_left, hdr_right = st.columns([6.2, 1.3])
+with hdr_left:
+    crumb = "Projects"
+    if st.session_state["view_mode"] == "workspace" and has_valid_active_proj:
+        cur_m = eng.load_project(st.session_state["active_project_dir"])
+        crumb = f"Projects  /  {cur_m['project_name']}"
+    elif st.session_state["view_mode"] == "settings":
+        crumb = "Workspace  /  Solver Settings"
+    st.markdown(
+        f"""
+        <div style="display:flex;align-items:center;gap:0.65rem;padding-top:0.25rem;">
+            <span class="el-brand-name">Geotom DRP Studio</span>
+            <span style="color:var(--text-muted);font-size:0.88rem;">/ &nbsp;{crumb}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+with hdr_right:
+    toggle_label = "🌙 Dark Mode" if st.session_state["theme"] == "light" else "☀️ Light Mode"
+    st.button(
+        toggle_label,
+        key="btn_theme_toggle",
+        type="secondary",
+        use_container_width=True,
+        on_click=_toggle_theme_callback,
+    )
+
+st.markdown("<hr style='border:none;border-top:1px solid var(--border-soft);margin:0.55rem 0 1.2rem 0;'>", unsafe_allow_html=True)
+
+# Pre-allocated slot right under header for completion alarm banner
 alarm_banner_slot = st.container()
 
 
-# ---------------------------------------------------------------------------
-# 5 Main Navigation Tabs
-# ---------------------------------------------------------------------------
-tab1, tab2, tab3, tab4, tab5 = st.tabs([
-    "1. Universal Slicing, Otsu & m3phase",
-    "2. Material Analysis (Porosity, PSD & GSD)",
-    "3. Physics Solvers (amodel, Garboczi & Palabos)",
-    "4. Pore Network Model (PNM & VTK)",
-    "5. Multi-Sample Rekap & ParaView .vti",
-])
-
-
 # ===========================================================================
-# TAB 1: Universal Slicing, Telemetry, Otsu Validation & Octave m3phase
+# VIEW 1: SOLVER SETTINGS
 # ===========================================================================
-with tab1:
-    st.subheader("1. Universal 3D Sub-Volume Slicing & Segmentasi")
+if st.session_state["view_mode"] == "settings":
+    st.markdown("<h2 style='margin-bottom:0.2rem;'>Local WSL2 Solver & Workspace Settings</h2>", unsafe_allow_html=True)
+    st.caption("Configure paths for your Fortran/MPI templates, Palabos LBM binary, and root directory for DRP projects.")
 
-    if not source_ready:
-        st.warning("Sumber data belum siap. Periksa path folder BMP/TIFF atau file `.raw` di sidebar kiri.")
-    else:
-        # --- Flexible Slicing Controls (Lock Cube vs Non-Cube) ---
-        ctrl_c1, ctrl_c2, ctrl_c3 = st.columns([1.2, 1.4, 2.4])
-        lock_cube = ctrl_c1.checkbox("🔒 Lock Cube (nx = ny = nz)", value=True)
-        target_sub = ctrl_c2.text_input(
-            "Nama Sub-Sampel Simpan",
-            value=st.session_state.get("csub", sub_name),
-        ).strip() or "Sub_01"
+    with st.container():
+        s_proot = st.text_input("Projects Root Directory (WSL2)", value=str(projects_root))
+        sc1, sc2 = st.columns(2)
+        s_amodel = sc1.text_input("NIST Resistivity Template (`amodel.f`)", value=str(amodel_tpl))
+        s_elas = sc2.text_input("Garboczi Elasticity Template (`elas3d_mpi.f`)", value=str(elas_tpl))
+        sc3, sc4 = st.columns([2.2, 1.0])
+        s_pal = sc3.text_input("Compiled Palabos `permeability` Binary", value=str(palabos_bin))
+        s_cores = int(sc4.slider("MPI CPU Cores (`mpirun -np`)", min_value=1, max_value=16, value=n_cores))
 
-        max_cube_dim = max(16, min(orig_nx, orig_ny, orig_nz))
-        if lock_cube:
-            preset_cubes = [n for n in (50, 64, 100, 128, 150, 200, 256) if n <= max_cube_dim]
-            if not preset_cubes:
-                preset_cubes = [max_cube_dim]
-            def_cube = 100 if 100 in preset_cubes else preset_cubes[len(preset_cubes) // 2]
-            with ctrl_c3:
-                sc_a, sc_b = st.columns([1.1, 1.1])
-                quick_n = sc_a.selectbox("Preset Ukuran Kubus", options=preset_cubes, index=preset_cubes.index(def_cube))
-                cube_n = int(
-                    sc_b.number_input(
-                        "Ukuran Kubus Kustom (N)",
-                        min_value=16,
-                        max_value=max_cube_dim,
-                        value=int(quick_n),
-                        step=4,
-                    )
-                )
-            sub_nx = sub_ny = sub_nz = cube_n
-        else:
-            with ctrl_c3:
-                nc1, nc2, nc3 = st.columns(3)
-                sub_nx = int(
-                    nc1.number_input("nx (X)", min_value=16, max_value=orig_nx, value=min(100, orig_nx), step=4)
-                )
-                sub_ny = int(
-                    nc2.number_input("ny (Y)", min_value=16, max_value=orig_ny, value=min(100, orig_ny), step=4)
-                )
-                sub_nz = int(
-                    nc3.number_input("nz (Z / Slices)", min_value=16, max_value=orig_nz, value=min(100, orig_nz), step=4)
-                )
-
-        max_x0 = max(0, orig_nx - sub_nx)
-        max_y0 = max(0, orig_ny - sub_ny)
-        max_z0 = max(0, orig_nz - sub_nz)
-
-        # Quick Coordinate Positioning Bar
-        qp1, qp2, qp3, qp4, qp5 = st.columns(5)
-        if qp1.button("🎯 Center ROI", use_container_width=True):
-            st.session_state.update({
-                "cx": max_x0 // 2,
-                "cy": max_y0 // 2,
-                "cz": max_z0 // 2,
-            })
-        if qp2.button("📐 Origin (0, 0, 0)", use_container_width=True):
-            st.session_state.update({"cx": 0, "cy": 0, "cz": 0})
-        if qp3.button("Preset Sub1", use_container_width=True):
-            st.session_state.update({
-                "cx": min(100, max_x0),
-                "cy": min(100, max_y0),
-                "cz": min(450, max_z0) if orig_nz >= 550 else max_z0 // 4,
-                "csub": "Sub_01",
-            })
-        if qp4.button("Preset Sub2", use_container_width=True):
-            st.session_state.update({
-                "cx": min(450, max_x0) if orig_nx >= 550 else max_x0 // 2,
-                "cy": min(450, max_y0) if orig_ny >= 550 else max_y0 // 2,
-                "cz": min(450, max_z0) if orig_nz >= 550 else max_z0 // 2,
-                "csub": "Sub_02",
-            })
-        if qp5.button("Preset Sub3", use_container_width=True):
-            st.session_state.update({
-                "cx": min(750, max_x0) if orig_nx >= 850 else int(max_x0 * 0.75),
-                "cy": min(200, max_y0) if orig_ny >= 300 else int(max_y0 * 0.35),
-                "cz": min(450, max_z0) if orig_nz >= 550 else int(max_z0 * 0.75),
-                "csub": "Sub_03",
-            })
-
-        xc1, xc2, xc3 = st.columns(3)
-        x0 = (
-            int(xc1.slider("Koordinat Awal X0", 0, max_x0, min(st.session_state.get("cx", max_x0 // 2), max_x0)))
-            if max_x0 > 0
-            else 0
-        )
-        y0 = (
-            int(xc2.slider("Koordinat Awal Y0", 0, max_y0, min(st.session_state.get("cy", max_y0 // 2), max_y0)))
-            if max_y0 > 0
-            else 0
-        )
-        z0 = (
-            int(xc3.slider("Slice Awal Z0", 0, max_z0, min(st.session_state.get("cz", max_z0 // 2), max_z0)))
-            if max_z0 > 0
-            else 0
-        )
-
-        # --- Volume Telemetry Cards (Original vs Sub-Sampling) ---
-        telem = eng.compute_volume_telemetry(
-            orig_dims=(orig_nx, orig_ny, orig_nz),
-            sub_dims=(sub_nx, sub_ny, sub_nz),
-            origin=(x0, y0, z0),
-            voxel_um=voxel_um,
-            bytes_per_voxel=bytes_per_vox,
-        )
-        slice_file_hint = ""
-        if input_source == "BMP / TIFF Image Sequence (Folder)" and not seq_scan.get("is_multipage_tiff"):
-            f_start = seq_scan["files"][z0].name
-            f_end = seq_scan["files"][z0 + sub_nz - 1].name
-            slice_file_hint = f"Files: {f_start} → {f_end}"
-        else:
-            slice_file_hint = f"Z-index: {telem['z_range'][0]} .. {telem['z_range'][1]}"
-
-        shape_tag = "CUBE" if telem["is_cube"] else "NON-CUBE 3D"
+        # Live path existence badges
         st.markdown(
             f"""
-            <div class="drp-telemetry-grid">
-                <div class="drp-tcard">
-                    <div class="drp-tcard-label">Dimensi Volume Asli</div>
-                    <div class="drp-tcard-val">{orig_nx} × {orig_ny} × {orig_nz}</div>
-                    <div class="drp-tcard-sub">
-                        Fisik: {telem['orig_mm'][0]:.2f} × {telem['orig_mm'][1]:.2f} × {telem['orig_mm'][2]:.2f} mm
-                    </div>
-                </div>
-                <div class="drp-tcard">
-                    <div class="drp-tcard-label">Ukuran Sub-Sampling ({shape_tag})</div>
-                    <div class="drp-tcard-val">{sub_nx} × {sub_ny} × {sub_nz}</div>
-                    <div class="drp-tcard-sub">
-                        {telem['sub_voxels']:,} vox ({telem['sub_pct']:.3f}% dari asli)
-                    </div>
-                </div>
-                <div class="drp-tcard">
-                    <div class="drp-tcard-label">Ukuran Fisik Sub-Box</div>
-                    <div class="drp-tcard-val">{telem['sub_um'][0]:.1f} × {telem['sub_um'][1]:.1f} × {telem['sub_um'][2]:.1f} µm</div>
-                    <div class="drp-tcard-sub">
-                        Resolusi: {voxel_um:.2f} µm / voxel
-                    </div>
-                </div>
-                <div class="drp-tcard">
-                    <div class="drp-tcard-label">Rentang Koordinat &amp; Slice Aktif</div>
-                    <div class="drp-tcard-val">X[{telem['x_range'][0]}..{telem['x_range'][1]}] Y[{telem['y_range'][0]}..{telem['y_range'][1]}]</div>
-                    <div class="drp-tcard-sub">{slice_file_hint}</div>
-                </div>
-                <div class="drp-tcard">
-                    <div class="drp-tcard-label">Estimasi Memori (RAM)</div>
-                    <div class="drp-tcard-val">{telem['sub_ram_mb']:.2f} MB (Sub)</div>
-                    <div class="drp-tcard-sub">
-                        Stack Asli: {telem['orig_ram_mb']:.1f} MB | Solver: ~{telem['solver_est_mb']:.0f} MB
-                    </div>
-                </div>
+            <div class="el-card-subtle">
+                <b>Solver Status Check:</b> &nbsp;
+                <code>amodel.f</code>: {"✅ Found" if Path(s_amodel).exists() else "⚠️ Missing"} &nbsp;|&nbsp;
+                <code>elas3d_mpi.f</code>: {"✅ Found" if Path(s_elas).exists() else "⚠️ Missing"} &nbsp;|&nbsp;
+                <code>Palabos</code>: {"✅ Found" if Path(s_pal).exists() else "⚠️ Missing"}
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-        # --- Lazy Extraction of Active ROI ---
-        gray_sub: np.ndarray | None = None
-        ext_pore_mask: np.ndarray | None = None
-
-        if input_source == "BMP / TIFF Image Sequence (Folder)":
-            vol_primary = cached_crop_sequence(
-                seq_scan["folder"],
-                seq_prefix,
-                seq_scan["n_files"],
-                x0,
-                y0,
-                z0,
-                sub_nx,
-                sub_ny,
-                sub_nz,
+        if st.button("Save Settings", type="primary"):
+            eng.save_studio_settings(
+                SETTINGS_FILE,
+                {
+                    "projects_root": eng.windows_to_wsl_path(s_proot) or str(APP_ROOT / "projects"),
+                    "amodel_tpl": eng.windows_to_wsl_path(s_amodel),
+                    "elas_tpl": eng.windows_to_wsl_path(s_elas),
+                    "palabos_bin": eng.windows_to_wsl_path(s_pal),
+                    "n_cores": s_cores,
+                },
             )
-            if seq_role.startswith("Grayscale"):
-                gray_sub = vol_primary
-            else:
-                ext_pore_mask = eng.to_pore_mask(vol_primary, pore_is_zero=pore_is_zero)
-                # Also keep raw intensity array if user wants discrete ms3phase mapping
-                gray_sub = vol_primary if len(seq_scan.get("sample_unique", [])) > 2 else None
+            st.success("Settings saved.")
+            st.rerun()
 
-            if ext_bin_scan.get("valid"):
-                bx_o, by_o, bz_o = ext_bin_scan["dims"]
-                if x0 + sub_nx <= bx_o and y0 + sub_ny <= by_o and z0 + sub_nz <= bz_o:
-                    bin_seq_vol = cached_crop_sequence(
-                        ext_bin_scan["folder"],
-                        "",
-                        ext_bin_scan["n_files"],
-                        x0,
-                        y0,
-                        z0,
-                        sub_nx,
-                        sub_ny,
-                        sub_nz,
-                    )
-                    ext_pore_mask = eng.to_pore_mask(bin_seq_vol, pore_is_zero=pore_is_zero)
+
+# ===========================================================================
+# VIEW 2: HOME / PROJECTS ("What rock sample would you like to analyze?")
+# ===========================================================================
+elif st.session_state["view_mode"] == "home":
+    st.markdown('<span class="el-pill">DIGITAL ROCK PHYSICS STUDIO 3.0</span>', unsafe_allow_html=True)
+    st.markdown('<h1 class="el-hero-title">What rock sample would you like to analyze?</h1>', unsafe_allow_html=True)
+    st.markdown(
+        '<p class="el-hero-sub">'
+        "Create a zero-setup project from any micro-CT <code>.raw</code> volume or <code>BMP/TIFF/PNG</code> slice sequence. "
+        "All working folders and ParaView exports are organized automatically."
+        "</p>",
+        unsafe_allow_html=True,
+    )
+
+    act_c1, act_c2 = st.columns([1.4, 4.0])
+    if act_c1.button("＋ New Project", type="primary", use_container_width=True):
+        st.session_state["show_new_project"] = not st.session_state.get("show_new_project", False)
+
+    # Expand New Project wizard automatically when there are no projects yet
+    if not all_projects:
+        st.session_state["show_new_project"] = True
+
+    if st.session_state.get("show_new_project", False):
+        st.markdown('<div class="el-card">', unsafe_allow_html=True)
+        st.subheader("Create New DRP Project")
+
+        candidates = eng.list_candidate_data_folders()
+        if "np_folder" not in st.session_state:
+            st.session_state["np_folder"] = candidates[0] if candidates else ""
+
+        np_col1, np_col2 = st.columns([1.4, 2.2])
+        proj_name_in = np_col1.text_input(
+            "1. Project Name",
+            value=st.session_state.get("np_name", ""),
+            placeholder="e.g. Kirby Sandstone Core A",
+        )
+
+        with np_col2:
+            st.markdown(
+                "<div style='font-size:0.86rem;font-weight:500;margin-bottom:0.25rem;'>2. Select Rock Data Folder</div>",
+                unsafe_allow_html=True,
+            )
+            fb_c1, fb_c2 = st.columns([1.25, 2.15])
+            if fb_c1.button("📁 Pilih Folder Data", type="secondary", use_container_width=True):
+                picked_wsl, pick_err = eng.pick_folder_windows_dialog(st.session_state.get("np_folder", ""))
+                if pick_err:
+                    st.warning(pick_err)
+                elif picked_wsl:
+                    st.session_state["np_folder"] = picked_wsl
+                    if not proj_name_in.strip():
+                        st.session_state["np_name"] = Path(picked_wsl).name
+                    st.rerun()
+
+            manual_folder = fb_c2.text_input(
+                "Folder Path (Windows D:\\... or WSL2 /mnt/...)",
+                value=st.session_state.get("np_folder", ""),
+                placeholder="/mnt/d/Geotom/UAS_Kirby or D:\\Geotom\\Recon_kering",
+                label_visibility="collapsed",
+            )
+            norm_folder = eng.windows_to_wsl_path(manual_folder)
+            if norm_folder != st.session_state.get("np_folder", ""):
+                st.session_state["np_folder"] = norm_folder
+
+        if candidates:
+            with st.expander("Or pick from detected local dataset folders (Fallback Browser)", expanded=False):
+                picked_cand = st.selectbox("Detected Rock Data Folders", options=candidates)
+                if st.button("Use Selected Subfolder", type="secondary"):
+                    st.session_state["np_folder"] = picked_cand
+                    if not proj_name_in.strip():
+                        st.session_state["np_name"] = Path(picked_cand).name
+                    st.rerun()
+
+        # Auto-Scan Selected Folder
+        detect = eng.auto_detect_rock_folder(st.session_state.get("np_folder", ""))
+        if not detect.get("valid"):
+            if st.session_state.get("np_folder"):
+                st.warning(detect.get("error", "Invalid folder."))
         else:
-            assert raw_primary_path is not None
-            orig_dims = (orig_nx, orig_ny, orig_nz)
-            vol_primary = cached_crop_raw(
-                str(raw_primary_path),
-                raw_primary_path.stat().st_mtime,
-                x0,
-                y0,
-                z0,
-                sub_nx,
-                sub_ny,
-                sub_nz,
-                orig_dims,
-                raw_dtype,
+            chosen_kind = detect["detected_kind"]
+            if chosen_kind == "both":
+                chosen_kind = st.radio(
+                    "Folder contains both `.raw` and 2D image files — select input type:",
+                    options=["raw", "image_sequence"],
+                    format_func=lambda k: "3D Raw Volume (.raw)" if k == "raw" else "BMP / TIFF / PNG Image Sequence",
+                    horizontal=True,
+                )
+
+            primary_file = ""
+            secondary_file = ""
+            raw_dtype = "uint8"
+            seq_prefix = ""
+            seq_role = "Grayscale CT → Segmentasi Otsu / Threshold"
+            raw_single_role = "Pre-Segmented Binary (.raw)"
+
+            if chosen_kind == "image_sequence":
+                s_info = detect["seq_scan"]
+                ox, oy, oz = s_info["dims"]
+                st.markdown(
+                    f'<div class="el-card-subtle">'
+                    f"✅ <b>Auto-Detected Image Sequence:</b> <code>{ox} × {oy} × {oz}</code> slices "
+                    f"({s_info['ext_summary']}, {s_info['total_disk_mb']} MB on disk)"
+                    f"</div>",
+                    unsafe_allow_html=True,
+                )
+                ic1, ic2, ic3, ic4 = st.columns([1.3, 1.8, 1.0, 1.0])
+                seq_prefix = ic1.text_input("Filename Prefix Filter (optional)", value="")
+                if seq_prefix.strip():
+                    rescan = eng.scan_image_sequence_folder(detect["folder"], prefix_filter=seq_prefix)
+                    if rescan["valid"]:
+                        s_info = rescan
+                        ox, oy, oz = s_info["dims"]
+                seq_role = ic2.selectbox(
+                    "Sequence Intensity Role",
+                    options=[
+                        "Grayscale CT → Segmentasi Otsu / Threshold",
+                        "Pre-Segmented Binary / Multi-Phase Image",
+                    ],
+                    index=1 if s_info.get("is_binary_like") else 0,
+                )
+                vox_in = float(ic3.number_input("Voxel Size (µm)", 0.05, 200.0, 2.25, 0.05))
+                pore_zero_in = ic4.checkbox("Dark / 0 = Pore", value=True)
+                orig_dims_tuple = (ox, oy, oz)
+                can_create = True
+            else:
+                r_items = detect["raw_scan"]["files"]
+                r_names = [it["name"] for it in r_items]
+                def_bin_i = next((i for i, n in enumerate(r_names) if "bin" in n.lower()), 0)
+
+                rc1, rc2, rc3 = st.columns([1.6, 1.6, 1.0])
+                primary_file = rc1.selectbox("Primary `.raw` Volume", options=r_names, index=def_bin_i)
+                p_item = r_items[r_names.index(primary_file)]
+
+                sec_opts = ["(None — Single .raw File)"] + r_names
+                def_gray_i = 0
+                for idx_r, nm in enumerate(r_names, start=1):
+                    if ("gray" in nm.lower() or "filter" in nm.lower()) and nm != primary_file:
+                        def_gray_i = idx_r
+                        break
+                sec_pick = rc2.selectbox("Optional Grayscale `.raw` Comparison", options=sec_opts, index=def_gray_i)
+                secondary_file = "" if sec_pick == sec_opts[0] else sec_pick
+                raw_dtype = rc3.selectbox("Voxel Data Type", options=["uint8", "uint16", "float32"], index=0)
+
+                bpp = {"uint8": 1, "uint16": 2, "float32": 4}[raw_dtype]
+                inf_cube = p_item["inferred_cube"].get(raw_dtype)
+                d_val = int(inf_cube) if inf_cube else 1000
+
+                dc1, dc2, dc3, dc4, dc5 = st.columns([1.0, 1.0, 1.0, 1.1, 1.1])
+                ox = int(dc1.number_input("Original Nx", 16, 4096, d_val, 10))
+                oy = int(dc2.number_input("Original Ny", 16, 4096, d_val, 10))
+                oz = int(dc3.number_input("Original Nz", 16, 4096, d_val, 10))
+                vox_in = float(dc4.number_input("Voxel Size (µm)", 0.05, 200.0, 2.25, 0.05))
+                pore_zero_in = dc5.checkbox("0 / Dark = Pore", value=True)
+
+                if not secondary_file:
+                    raw_single_role = st.selectbox(
+                        "Single `.raw` File Role",
+                        options=[
+                            "Pre-Segmented Binary (.raw)",
+                            "Grayscale (.raw) → Segmentasi Otsu / Threshold",
+                        ],
+                        index=0 if "bin" in primary_file.lower() else 1,
+                    )
+
+                exp_bytes = ox * oy * oz * bpp
+                can_create = p_item["size_bytes"] >= exp_bytes
+                if can_create:
+                    st.markdown(
+                        f'<div class="el-card-subtle">'
+                        f"✅ <b>Auto-Detected 3D Raw Volume:</b> <code>{ox} × {oy} × {oz}</code> voxels "
+                        f"({p_item['size_mb']} MB, {raw_dtype})"
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    st.error(
+                        f"File `{primary_file}` ({p_item['size_bytes']:,} B) is smaller than "
+                        f"{ox}×{oy}×{oz}×{bpp} ({exp_bytes:,} B)."
+                    )
+                orig_dims_tuple = (ox, oy, oz)
+
+            if can_create:
+                final_proj_name = proj_name_in.strip() or Path(detect["folder"]).name
+                if st.button("Create Project & Open Step 1 →", type="primary", use_container_width=True):
+                    new_meta = eng.create_project(
+                        projects_root=projects_root,
+                        project_name=final_proj_name,
+                        data_folder=detect["folder"],
+                        input_type=chosen_kind,
+                        orig_dims=orig_dims_tuple,
+                        voxel_um=vox_in,
+                        pore_is_zero=pore_zero_in,
+                        primary_file=primary_file,
+                        secondary_file=secondary_file,
+                        raw_dtype=raw_dtype,
+                        seq_prefix=seq_prefix,
+                        seq_role=seq_role,
+                        raw_single_role=raw_single_role,
+                    )
+                    st.session_state["show_new_project"] = False
+                    st.session_state["active_project_dir"] = new_meta["project_dir"]
+                    st.session_state["view_mode"] = "workspace"
+                    st.session_state["active_step"] = 1
+                    st.rerun()
+
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    # --- Recent Projects Grid ---
+    st.markdown("<h3 style='margin-top:1.4rem;margin-bottom:0.75rem;'>Recent Projects</h3>", unsafe_allow_html=True)
+    if not all_projects:
+        st.info("No projects created yet. Choose a rock data folder above to create your first DRP project.")
+    else:
+        grid_cols = st.columns(2)
+        for idx_p, pm in enumerate(all_projects):
+            gates_p = pm.get("_gates", {})
+            done_cnt = gates_p.get("completed_count", 0)
+            pct_bar = int(round(done_cnt / 5.0 * 100))
+            badge_cls = "el-pill el-pill-done" if done_cnt == 5 else "el-pill"
+            src_tag = "BMP/TIFF Sequence" if pm.get("input_type") == "image_sequence" else "3D .RAW Volume"
+            od = pm.get("orig_dims", [0, 0, 0])
+            n_subs = len(pm.get("subsamples", {}))
+
+            with grid_cols[idx_p % 2]:
+                st.markdown(
+                    f"""
+                    <div class="el-card">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;">
+                            <div>
+                                <div style="font-weight:700;font-size:1.05rem;letter-spacing:-0.02em;">
+                                    {"★ " if pm.get("pinned") else ""}{pm['project_name']}
+                                </div>
+                                <div style="font-size:0.8rem;color:var(--text-muted);margin-top:0.18rem;">
+                                    {src_tag} &nbsp;•&nbsp; {od[0]}×{od[1]}×{od[2]} &nbsp;•&nbsp; {pm.get('voxel_um', 2.25)} µm/vox &nbsp;•&nbsp; {n_subs} sub-sample(s)
+                                </div>
+                            </div>
+                            <span class="{badge_cls}">{gates_p.get('progress_label', 'Step 1/5')}</span>
+                        </div>
+                        <div class="el-prog-track"><div class="el-prog-fill" style="width:{pct_bar}%;"></div></div>
+                        <div style="font-size:0.76rem;color:var(--text-muted);">
+                            <code>{pm.get('data_folder', '')}</code>
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                bc1, bc2 = st.columns([3.2, 1.0])
+                if bc1.button("Open Project →", key=f"home_open_{pm['slug']}", type="primary", use_container_width=True):
+                    open_project_workspace(pm["project_dir"])
+                    st.rerun()
+                pin_lbl = "Unpin" if pm.get("pinned") else "☆ Pin"
+                if bc2.button(pin_lbl, key=f"home_pin_{pm['slug']}", type="secondary", use_container_width=True):
+                    m_upd = eng.load_project(pm["project_dir"])
+                    m_upd["pinned"] = not bool(m_upd.get("pinned"))
+                    eng.save_project(pm["project_dir"], m_upd)
+                    st.rerun()
+
+
+# ===========================================================================
+# VIEW 3: ACTIVE PROJECT WORKSPACE + STRICT 5-STEP GATED PILL STEPPER
+# ===========================================================================
+elif st.session_state["view_mode"] == "workspace":
+    if not has_valid_active_proj:
+        st.warning("No active project selected.")
+        if st.button("Go to Home (Projects)", type="primary"):
+            st.session_state["view_mode"] = "home"
+            st.rerun()
+        st.stop()
+
+    proj_dir = Path(st.session_state["active_project_dir"])
+    proj_meta = eng.load_project(proj_dir)
+    d01 = proj_dir / "01_subvolumes"
+    d02 = proj_dir / "02_material"
+    d03 = proj_dir / "03_physics"
+    d04 = proj_dir / "04_pnm"
+    d05 = proj_dir / "05_paraview"
+
+    orig_nx, orig_ny, orig_nz = [int(v) for v in proj_meta.get("orig_dims", [1000, 1000, 1000])]
+    voxel_um = float(proj_meta.get("voxel_um", 2.25))
+    pore_is_zero = bool(proj_meta.get("pore_is_zero", True))
+
+    # Discover saved sub-samples inside 01_subvolumes
+    saved_subs = sorted(
+        [
+            p.name[: -len("_pore_mask.npy")]
+            for p in d01.glob("*_pore_mask.npy")
+            if p.is_file()
+        ],
+        key=eng.natural_sort_key,
+    )
+    active_sub = proj_meta.get("active_sub") or (saved_subs[0] if saved_subs else "Sub_01")
+    if saved_subs and active_sub not in saved_subs:
+        active_sub = saved_subs[0]
+        proj_meta["active_sub"] = active_sub
+        eng.save_project(proj_dir, proj_meta)
+
+    # Project Summary Strip + Active Sub-Sample Switcher
+    top_c1, top_c2 = st.columns([3.4, 1.6])
+    with top_c1:
+        src_badge = "BMP/TIFF Sequence" if proj_meta["input_type"] == "image_sequence" else "3D .RAW"
+        st.markdown(
+            f"""
+            <div style="margin-bottom:0.4rem;">
+                <span style="font-size:1.45rem;font-weight:800;letter-spacing:-0.025em;">{proj_meta['project_name']}</span>
+                &nbsp;<span class="el-pill">{src_badge} • {orig_nx}×{orig_ny}×{orig_nz} • {voxel_um} µm/vox</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with top_c2:
+        if saved_subs:
+            picked_s = st.selectbox(
+                "Active Sub-Sample",
+                options=saved_subs,
+                index=saved_subs.index(active_sub),
+                label_visibility="collapsed",
             )
-            if raw_gray_path is not None and raw_gray_path.exists():
-                ext_pore_mask = eng.to_pore_mask(vol_primary, pore_is_zero=pore_is_zero)
-                gray_sub = cached_crop_raw(
-                    str(raw_gray_path),
-                    raw_gray_path.stat().st_mtime,
+            if picked_s != active_sub:
+                proj_meta["active_sub"] = picked_s
+                eng.save_project(proj_dir, proj_meta)
+                st.rerun()
+
+    # Verify strict 5-step locking gates for `active_sub`
+    gates = eng.verify_project_gates(proj_dir, active_sub)
+    if st.session_state["active_step"] > gates["max_unlocked"]:
+        st.session_state["active_step"] = gates["max_unlocked"]
+    cur_step = int(st.session_state["active_step"])
+
+    # --- Horizontal 5-Step Pill Stepper ---
+    step_titles = {
+        1: "1. Import & Slicing",
+        2: "2. Material",
+        3: "3. Physics Sim",
+        4: "4. Pore Network",
+        5: "5. Summary & ParaView",
+    }
+    pill_cols = st.columns(5)
+    for s_num in range(1, 6):
+        is_unlocked = gates["unlocked"][s_num]
+        is_done = gates["completed"][s_num]
+        is_active = cur_step == s_num
+
+        if not is_unlocked:
+            lbl = f"🔒 {step_titles[s_num]}"
+        elif is_done and not is_active:
+            lbl = f"✓ {step_titles[s_num]}"
+        else:
+            lbl = step_titles[s_num]
+
+        if pill_cols[s_num - 1].button(
+            lbl,
+            key=f"stepper_pill_{s_num}",
+            type="primary" if is_active else "secondary",
+            disabled=not is_unlocked,
+            use_container_width=True,
+        ):
+            st.session_state["active_step"] = s_num
+            st.rerun()
+
+    # Subtle gate hint banner if future steps are still locked
+    if gates["max_unlocked"] < 5:
+        lock_reasons = {
+            1: "Save a sliced sub-volume & `Data_*.txt` in **Step 1** to unlock **Step 2 (Material)**.",
+            2: "Run Porosity, PSD & GSD analysis in **Step 2** to unlock **Step 3 (Physics Sim)**.",
+            3: (
+                f"Complete **all 3 physics solvers** in **Step 3** "
+                f"(currently **{gates['solvers']['done_count']}/3 done**: "
+                f"Resistivity {'✓' if gates['solvers']['resistivity'] else '○'}, "
+                f"Elasticity {'✓' if gates['solvers']['elasticity'] else '○'}, "
+                f"Permeability {'✓' if gates['solvers']['permeability'] else '○'}) "
+                f"to unlock **Step 4 (Pore Network)**."
+            ),
+            4: "Extract the 3D Pore Network Model (`.vtk`) in **Step 4** to unlock **Step 5 (Summary & ParaView)**.",
+        }
+        st.markdown(
+            f'<div class="el-card-subtle">🔓 <b>Workflow Gate:</b> {lock_reasons[gates["max_unlocked"]]}</div>',
+            unsafe_allow_html=True,
+        )
+
+    sub_meta = proj_meta.get("subsamples", {}).get(active_sub, {})
+
+    # =======================================================================
+    # STEP 1: IMPORT, DUAL-SYNCED SLICING, TELEMETRY & OCTAVE m3phase
+    # =======================================================================
+    if cur_step == 1:
+        st.subheader("Step 1 — Universal Sub-Volume Slicing, Otsu & `m3phase` Encoding")
+
+        data_folder = Path(proj_meta["data_folder"])
+        input_type = proj_meta["input_type"]
+        raw_dtype = proj_meta.get("raw_dtype", "uint8")
+        bytes_per_vox = {"uint8": 1, "uint16": 2, "float32": 4}.get(raw_dtype, 1)
+
+        # Validate data source
+        seq_scan: dict[str, Any] = {}
+        raw_prim_p: Path | None = None
+        raw_sec_p: Path | None = None
+        src_ok = False
+
+        if input_type == "image_sequence":
+            seq_scan = eng.scan_image_sequence_folder(data_folder, prefix_filter=proj_meta.get("seq_prefix", ""))
+            src_ok = bool(seq_scan.get("valid"))
+            if not src_ok:
+                st.error(seq_scan.get("error", "Image sequence folder unavailable."))
+        else:
+            raw_prim_p = data_folder / proj_meta.get("primary_file", "")
+            sec_nm = proj_meta.get("secondary_file", "")
+            raw_sec_p = (data_folder / sec_nm) if sec_nm else None
+            src_ok = raw_prim_p.is_file()
+            if not src_ok:
+                st.error(f"Primary `.raw` file not found: `{raw_prim_p}`")
+
+        if src_ok:
+            # --- Sub-Sample Name & Cube Lock Controls ---
+            cfg_c1, cfg_c2, cfg_c3, cfg_c4 = st.columns([1.5, 1.2, 1.0, 1.0])
+            target_sub = cfg_c1.text_input("Sub-Sample Name", value=active_sub).strip() or "Sub_01"
+            lock_cube = cfg_c2.checkbox("🔒 Lock Cube (nx = ny = nz)", value=True)
+            voxel_um = float(cfg_c3.number_input("Voxel (µm)", 0.05, 200.0, voxel_um, 0.05))
+            pore_is_zero = cfg_c4.checkbox("Dark / 0 = Pore", value=pore_is_zero)
+
+            # Quick Presets Bar
+            max_cube = max(16, min(orig_nx, orig_ny, orig_nz))
+            qp1, qp2, qp3, qp4, qp5 = st.columns(5)
+            if qp1.button("🎯 Center ROI", use_container_width=True):
+                cur_nx = int(st.session_state.get("s1_nx", min(100, orig_nx)))
+                cur_ny = cur_nx if lock_cube else int(st.session_state.get("s1_ny", min(100, orig_ny)))
+                cur_nz = cur_nx if lock_cube else int(st.session_state.get("s1_nz", min(100, orig_nz)))
+                set_synced_value("s1_x0", max(0, orig_nx - cur_nx) // 2)
+                set_synced_value("s1_y0", max(0, orig_ny - cur_ny) // 2)
+                set_synced_value("s1_z0", max(0, orig_nz - cur_nz) // 2)
+                st.rerun()
+            if qp2.button("📐 Origin (0, 0, 0)", use_container_width=True):
+                set_synced_value("s1_x0", 0)
+                set_synced_value("s1_y0", 0)
+                set_synced_value("s1_z0", 0)
+                st.rerun()
+            if qp3.button("Preset 100³ (Sub_01)", use_container_width=True):
+                n_p = min(100, max_cube)
+                set_synced_value("s1_cube", n_p)
+                set_synced_value("s1_nx", n_p)
+                set_synced_value("s1_ny", n_p)
+                set_synced_value("s1_nz", n_p)
+                set_synced_value("s1_x0", min(100, max(0, orig_nx - n_p)))
+                set_synced_value("s1_y0", min(100, max(0, orig_ny - n_p)))
+                set_synced_value("s1_z0", min(450, max(0, orig_nz - n_p)) if orig_nz >= 550 else max(0, orig_nz - n_p) // 4)
+                st.rerun()
+            if qp4.button("Preset Mid (Sub_02)", use_container_width=True):
+                n_p = min(100, max_cube)
+                set_synced_value("s1_cube", n_p)
+                set_synced_value("s1_nx", n_p)
+                set_synced_value("s1_ny", n_p)
+                set_synced_value("s1_nz", n_p)
+                set_synced_value("s1_x0", max(0, orig_nx - n_p) // 2)
+                set_synced_value("s1_y0", max(0, orig_ny - n_p) // 2)
+                set_synced_value("s1_z0", max(0, orig_nz - n_p) // 2)
+                st.rerun()
+            if qp5.button("Preset Upper (Sub_03)", use_container_width=True):
+                n_p = min(100, max_cube)
+                set_synced_value("s1_cube", n_p)
+                set_synced_value("s1_nx", n_p)
+                set_synced_value("s1_ny", n_p)
+                set_synced_value("s1_nz", n_p)
+                set_synced_value("s1_x0", int(max(0, orig_nx - n_p) * 0.75))
+                set_synced_value("s1_y0", int(max(0, orig_ny - n_p) * 0.30))
+                set_synced_value("s1_z0", int(max(0, orig_nz - n_p) * 0.75))
+                st.rerun()
+
+            # --- Dual Synced Slider + Number Input for Sub-Volume Size (nx, ny, nz) ---
+            st.markdown("<div style='margin-top:0.55rem;'></div>", unsafe_allow_html=True)
+            if lock_cube:
+                cube_val = synced_slider_number(
+                    "Sub-Volume Cube Size N (nx = ny = nz)",
+                    base_key="s1_cube",
+                    min_val=16,
+                    max_val=min(512, max_cube),
+                    default_val=min(100, max_cube),
+                    step=1,
+                )
+                sub_nx = sub_ny = sub_nz = cube_val
+                st.session_state["s1_nx"] = cube_val
+                st.session_state["s1_ny"] = cube_val
+                st.session_state["s1_nz"] = cube_val
+            else:
+                sz_c1, sz_c2, sz_c3 = st.columns(3)
+                with sz_c1:
+                    sub_nx = synced_slider_number(
+                        "Size nx (X voxels)",
+                        base_key="s1_nx",
+                        min_val=16,
+                        max_val=min(512, orig_nx),
+                        default_val=min(100, orig_nx),
+                    )
+                with sz_c2:
+                    sub_ny = synced_slider_number(
+                        "Size ny (Y voxels)",
+                        base_key="s1_ny",
+                        min_val=16,
+                        max_val=min(512, orig_ny),
+                        default_val=min(100, orig_ny),
+                    )
+                with sz_c3:
+                    sub_nz = synced_slider_number(
+                        "Size nz (Z slices)",
+                        base_key="s1_nz",
+                        min_val=16,
+                        max_val=min(512, orig_nz),
+                        default_val=min(100, orig_nz),
+                    )
+
+            # --- Dual Synced Slider + Number Input for Starting Coordinates (X0, Y0, Z0) ---
+            max_x0 = max(0, orig_nx - sub_nx)
+            max_y0 = max(0, orig_ny - sub_ny)
+            max_z0 = max(0, orig_nz - sub_nz)
+
+            co_c1, co_c2, co_c3 = st.columns(3)
+            with co_c1:
+                x0 = synced_slider_number(
+                    "Start Coordinate X0",
+                    base_key="s1_x0",
+                    min_val=0,
+                    max_val=max_x0,
+                    default_val=max_x0 // 2,
+                )
+            with co_c2:
+                y0 = synced_slider_number(
+                    "Start Coordinate Y0",
+                    base_key="s1_y0",
+                    min_val=0,
+                    max_val=max_y0,
+                    default_val=max_y0 // 2,
+                )
+            with co_c3:
+                z0 = synced_slider_number(
+                    "Start Slice Z0",
+                    base_key="s1_z0",
+                    min_val=0,
+                    max_val=max_z0,
+                    default_val=max_z0 // 2,
+                )
+
+            # --- 4 Volume Telemetry Cards ---
+            telem = eng.compute_volume_telemetry(
+                orig_dims=(orig_nx, orig_ny, orig_nz),
+                sub_dims=(sub_nx, sub_ny, sub_nz),
+                origin=(x0, y0, z0),
+                voxel_um=voxel_um,
+                bytes_per_voxel=bytes_per_vox,
+            )
+            st.markdown(
+                f"""
+                <div class="el-telemetry-grid">
+                    <div class="el-tcard">
+                        <div class="el-tcard-label">Original Stack Dimensions</div>
+                        <div class="el-tcard-val">{orig_nx} × {orig_ny} × {orig_nz}</div>
+                        <div class="el-tcard-sub">
+                            {telem['orig_mm'][0]:.2f} × {telem['orig_mm'][1]:.2f} × {telem['orig_mm'][2]:.2f} mm
+                        </div>
+                    </div>
+                    <div class="el-tcard">
+                        <div class="el-tcard-label">Sub-Sampling Box</div>
+                        <div class="el-tcard-val">{sub_nx} × {sub_ny} × {sub_nz}</div>
+                        <div class="el-tcard-sub">
+                            {telem['sub_voxels']:,} voxels ({telem['sub_pct']:.3f}% of stack)
+                        </div>
+                    </div>
+                    <div class="el-tcard">
+                        <div class="el-tcard-label">Physical Sub-Volume</div>
+                        <div class="el-tcard-val">{telem['sub_um'][0]:.1f} × {telem['sub_um'][1]:.1f} × {telem['sub_um'][2]:.1f} µm</div>
+                        <div class="el-tcard-sub">
+                            Z-Slices: {telem['z_range'][0]} .. {telem['z_range'][1]} (@ {voxel_um:.2f} µm)
+                        </div>
+                    </div>
+                    <div class="el-tcard">
+                        <div class="el-tcard-label">Memory Telemetry</div>
+                        <div class="el-tcard-val">{telem['sub_ram_mb']:.2f} MB (Sub)</div>
+                        <div class="el-tcard-sub">
+                            Full Stack: {telem['orig_ram_mb']:.1f} MB • Solver ~{telem['solver_est_mb']:.0f} MB
+                        </div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+            # --- Lazy Extraction for Live Preview ---
+            gray_sub: np.ndarray | None = None
+            ext_pore_mask: np.ndarray | None = None
+
+            if input_type == "image_sequence":
+                vol_prim = cached_crop_sequence(
+                    seq_scan["folder"],
+                    proj_meta.get("seq_prefix", ""),
+                    seq_scan["n_files"],
                     x0,
                     y0,
                     z0,
                     sub_nx,
                     sub_ny,
                     sub_nz,
-                    orig_dims,
+                )
+                if proj_meta.get("seq_role", "Grayscale").startswith("Grayscale"):
+                    gray_sub = vol_prim
+                else:
+                    ext_pore_mask = eng.to_pore_mask(vol_prim, pore_is_zero=pore_is_zero)
+                    if len(seq_scan.get("sample_unique", [])) > 2:
+                        gray_sub = vol_prim
+            else:
+                assert raw_prim_p is not None
+                od_tup = (orig_nx, orig_ny, orig_nz)
+                vol_prim = cached_crop_raw(
+                    str(raw_prim_p),
+                    raw_prim_p.stat().st_mtime,
+                    x0,
+                    y0,
+                    z0,
+                    sub_nx,
+                    sub_ny,
+                    sub_nz,
+                    od_tup,
                     raw_dtype,
                 )
-            else:
-                if raw_single_role.startswith("Grayscale"):
-                    gray_sub = vol_primary
+                if raw_sec_p is not None and raw_sec_p.exists():
+                    ext_pore_mask = eng.to_pore_mask(vol_prim, pore_is_zero=pore_is_zero)
+                    gray_sub = cached_crop_raw(
+                        str(raw_sec_p),
+                        raw_sec_p.stat().st_mtime,
+                        x0,
+                        y0,
+                        z0,
+                        sub_nx,
+                        sub_ny,
+                        sub_nz,
+                        od_tup,
+                        raw_dtype,
+                    )
                 else:
-                    ext_pore_mask = eng.to_pore_mask(vol_primary, pore_is_zero=pore_is_zero)
+                    if proj_meta.get("raw_single_role", "").startswith("Grayscale"):
+                        gray_sub = vol_prim
+                    else:
+                        ext_pore_mask = eng.to_pore_mask(vol_prim, pore_is_zero=pore_is_zero)
 
-        # --- Otsu / Manual Thresholding & Active Mask Selection ---
-        otsu_t: int | None = None
-        otsu_mask: np.ndarray | None = None
-        phi_otsu: float | None = None
-        active_thresh: int | None = None
+            # Thresholding & m3phase Encoding Options
+            otsu_t: int | None = None
+            otsu_mask: np.ndarray | None = None
+            phi_otsu: float | None = None
+            active_thresh: int | None = None
 
-        if gray_sub is not None:
-            otsu_t = eng.compute_otsu_threshold(gray_sub)
-            tc1, tc2, tc3 = st.columns([1.3, 1.5, 1.4])
-            thresh_mode = tc1.radio(
-                "Metode Segmentasi Grayscale",
-                options=["Auto Otsu (3D)", "Manual Threshold"],
-                horizontal=True,
-            )
-            if thresh_mode == "Manual Threshold":
-                active_thresh = int(tc2.slider("Nilai Threshold (0..255)", 1, 254, int(otsu_t)))
+            if gray_sub is not None:
+                otsu_t = eng.compute_otsu_threshold(gray_sub)
+                tc1, tc2, tc3 = st.columns([1.3, 1.4, 1.5])
+                t_mode = tc1.radio("Grayscale Thresholding", ["Auto 3D Otsu", "Manual"], horizontal=True)
+                if t_mode == "Manual":
+                    active_thresh = int(tc2.slider("Threshold (0..255)", 1, 254, int(otsu_t)))
+                else:
+                    active_thresh = int(otsu_t)
+                    tc2.caption(f"Computed 3D Otsu Threshold: **`T = {otsu_t}`**")
+                otsu_mask = eng.to_pore_mask(gray_sub, pore_is_zero=pore_is_zero, threshold=active_thresh)
+                phi_otsu = float(otsu_mask.mean()) * 100.0
+
+                if ext_pore_mask is not None:
+                    m_src = tc3.selectbox(
+                        "Primary Binary Mask Source",
+                        ["Pre-Segmented Binary Volume", "Otsu / Manual Grayscale Mask"],
+                    )
+                    pore_mask = ext_pore_mask if m_src.startswith("Pre-Segmented") else otsu_mask
+                else:
+                    pore_mask = otsu_mask
             else:
-                active_thresh = int(otsu_t)
-                tc2.info(f"Auto 3D Otsu Threshold = **{otsu_t}**")
+                assert ext_pore_mask is not None
+                pore_mask = ext_pore_mask
 
-            otsu_mask = eng.to_pore_mask(gray_sub, pore_is_zero=pore_is_zero, threshold=active_thresh)
-            phi_otsu = float(otsu_mask.mean()) * 100.0
+            phi_bin = float(pore_mask.mean()) * 100.0
 
-            if ext_pore_mask is not None:
-                mask_choice = tc3.selectbox(
-                    "Masker Pori Utama yang Disimpan",
-                    options=["Binary File / Folder", "Hasil Segmentasi Grayscale (Otsu/Manual)"],
-                    index=0,
-                )
-                pore_mask = ext_pore_mask if mask_choice.startswith("Binary") else otsu_mask
-            else:
-                pore_mask = otsu_mask
-        else:
-            assert ext_pore_mask is not None
-            pore_mask = ext_pore_mask
-
-        phi_bin = float(pore_mask.mean()) * 100.0
-
-        # Metrics & Interactive 2D Z-Slice Preview
-        slice_idx = st.slider("Preview Slice Z (Lokal di dalam Sub-Box)", 0, sub_nz - 1, sub_nz // 2)
-
-        mc1, mc2, mc3, mc4 = st.columns(4)
-        mc1.metric("Porositas Aktif (φ)", f"{phi_bin:.2f} %")
-        mc2.metric("Fraksi Matriks Padat", f"{100.0 - phi_bin:.2f} %")
-        if gray_sub is not None and phi_otsu is not None:
-            mc3.metric("Threshold Grayscale (T)", f"{active_thresh} (Otsu={otsu_t})")
-            mc4.metric("Porositas Segmentasi Grayscale", f"{phi_otsu:.2f} %")
-        else:
-            mc3.metric("Mode Input", "Pre-Segmented Binary")
-            mc4.metric("Slice Global Z", f"{z0 + slice_idx}")
-
-        panels: list[tuple[np.ndarray, str, str]] = []
-        if gray_sub is not None:
-            panels.append((gray_sub[slice_idx], f"Grayscale Slice (Z={z0 + slice_idx})", "gray"))
-        if otsu_mask is not None and phi_otsu is not None:
-            panels.append(
-                (otsu_mask[slice_idx], f"Otsu / Threshold (T={active_thresh}, φ={phi_otsu:.1f}%)", "binary_r")
-            )
-        if ext_pore_mask is not None:
-            phi_ext = float(ext_pore_mask.mean()) * 100.0
-            panels.append((ext_pore_mask[slice_idx], f"Pre-Segmented Binary (φ={phi_ext:.1f}%)", "binary_r"))
-
-        fig, axes = plt.subplots(1, len(panels), figsize=(4.4 * len(panels), 3.9), dpi=140)
-        axes_arr = [axes] if len(panels) == 1 else list(axes)
-        style_dark_axes(fig, axes_arr)
-        for ax, (img2d, ttl, cmap_name) in zip(axes_arr, panels):
-            ax.imshow(img2d, cmap=cmap_name)
-            ax.set_title(ttl, fontsize=10, fontweight="bold")
-            ax.axis("off")
-        fig.tight_layout()
-        st.pyplot(fig, use_container_width=True)
-        plt.close(fig)
-
-        if st.button(
-            f"💾 Simpan & Ekspor Sub-Sampel `{target_sub}` (.npy, Data.txt, Palabos .dat & ParaView .vti)",
-            type="primary",
-            use_container_width=True,
-        ):
-            sdir = get_sub_dir(target_sub)
-            with circular_loading_popup(
-                f"Mengekstrak & Menyimpan `{target_sub}`",
-                f"Menulis volume {sub_nx}×{sub_ny}×{sub_nz} ke Fortran Data.txt (F-order), Palabos .dat, dan ParaView .vti...",
-            ):
-                eng.save_subvolume_bundle(
-                    sub_dir=sdir,
-                    sub_name=target_sub,
-                    pore_mask=pore_mask,
-                    voxel_um=voxel_um,
-                    gray_sub=gray_sub,
-                    extra_summary={
-                        "input_source": input_source,
-                        "orig_dims": f"{orig_nx}x{orig_ny}x{orig_nz}",
-                        "x0": x0,
-                        "y0": y0,
-                        "z0": z0,
-                        "otsu_threshold": active_thresh,
-                        "porosity_otsu_pct": round(phi_otsu, 3) if phi_otsu is not None else None,
-                    },
-                )
-                # Save preview figure for reports
-                fig_save, ax_save = plt.subplots(1, len(panels), figsize=(4.4 * len(panels), 3.9), dpi=180)
-                ax_save_list = [ax_save] if len(panels) == 1 else list(ax_save)
-                for ax_s, (img2d, ttl, cmap_name) in zip(ax_save_list, panels):
-                    ax_s.imshow(img2d, cmap=cmap_name)
-                    ax_s.set_title(ttl, fontsize=10)
-                    ax_s.axis("off")
-                fig_save.tight_layout()
-                fig_save.savefig(sdir / f"{target_sub}_poin2_segmentation.png", dpi=180)
-                plt.close(fig_save)
-                st.session_state["active_sub"] = target_sub
-                st.session_state["csub"] = target_sub
-
-            trigger_completion_alarm(
-                f"Ekstraksi Sub-Sampel `{target_sub}` Selesai",
-                f"Tersimpan di `{sdir}` ({sub_nx}×{sub_ny}×{sub_nz}, φ = {phi_bin:.2f}%, termasuk ParaView .vti).",
-            )
-            st.rerun()
-
-    # -----------------------------------------------------------------------
-    # Section 1D: Octave `m3phase` Binary / Grayscale to Numeric Converter
-    # -----------------------------------------------------------------------
-    st.divider()
-    st.subheader("🔢 Konverter Binary / Grayscale ke Angka ala Octave `m3phase` & NIST Fortran")
-    st.markdown(
-        '<div class="drp-infobox">'
-        "Konversi sub-sampel ke label fasa numerik <b>2-Fasa</b> maupun <b>3-Fasa</b> yang kompatibel langsung dengan "
-        "skrip Octave <code>m3phase</code> / <code>ms3phase.m</code> serta solver Fortran NIST "
-        "(<code>amodel.f</code> &amp; Garboczi <code>elas3d_mpi.f</code>), dalam format <b>1-Kolom Fortran (F-order)</b> "
-        "maupun <b>4-Kolom (<code>i j k phase</code>)</b>."
-        "</div>",
-        unsafe_allow_html=True,
-    )
-
-    m3_target_dir = get_sub_dir(sub_name)
-    m3_mask_file = m3_target_dir / "pore_mask.npy"
-    m3_gray_file = m3_target_dir / "gray_sub.npy"
-
-    if not m3_mask_file.exists():
-        st.info(
-            f"Simpan sub-sampel terlebih dahulu di bagian atas agar konverter `m3phase` dapat memproses `{sub_name}`."
-        )
-    else:
-        m3_mask = np.load(m3_mask_file)
-        m3_gray = np.load(m3_gray_file) if m3_gray_file.exists() else None
-
-        m3c1, m3c2, m3c3 = st.columns([1.7, 1.2, 1.3])
-        m3_mode_label = m3c1.selectbox(
-            "Skema Pemetaan Fasa (`m3phase`)",
-            options=[
+            # Octave `m3phase` Phase Encoding Configuration
+            st.markdown("#### Octave `m3phase` & NIST Fortran Phase Encoding")
+            m3c1, m3c2, m3c3 = st.columns([1.8, 1.1, 1.3])
+            m3_options = [
                 "2-Phase NIST Standard (1 = Matrix, 2 = Pore)",
                 "2-Phase Inverted (1 = Pore, 2 = Matrix)",
                 "3-Phase Morphological Rim / Cement (1 = Matrix, 2 = Rim, 3 = Pore)",
-                "3-Phase Multi-Otsu Grayscale (1 = Matrix, 2 = Rim/Transition, 3 = Pore)",
                 "3-Phase Octave ms3phase.m BMP (0→1 Matrix, 255→2 Pore, 127/128→3 Fluid2)",
-            ],
-        )
-        mode_map = {
-            "2-Phase NIST Standard (1 = Matrix, 2 = Pore)": "2phase_matrix1_pore2",
-            "2-Phase Inverted (1 = Pore, 2 = Matrix)": "2phase_pore1_matrix2",
-            "3-Phase Morphological Rim / Cement (1 = Matrix, 2 = Rim, 3 = Pore)": "3phase_morph_rim",
-            "3-Phase Multi-Otsu Grayscale (1 = Matrix, 2 = Rim/Transition, 3 = Pore)": "3phase_multi_otsu",
-            "3-Phase Octave ms3phase.m BMP (0→1 Matrix, 255→2 Pore, 127/128→3 Fluid2)": "3phase_octave_ms3phase",
-        }
-        m3_mode = mode_map[m3_mode_label]
+            ]
+            if gray_sub is not None:
+                m3_options.insert(3, "3-Phase Multi-Otsu Grayscale (1 = Matrix, 2 = Rim/Transition, 3 = Pore)")
+            m3_label = m3c1.selectbox("Phase Encoding Convention", options=m3_options)
+            m3_map = {
+                "2-Phase NIST Standard (1 = Matrix, 2 = Pore)": "2phase_matrix1_pore2",
+                "2-Phase Inverted (1 = Pore, 2 = Matrix)": "2phase_pore1_matrix2",
+                "3-Phase Morphological Rim / Cement (1 = Matrix, 2 = Rim, 3 = Pore)": "3phase_morph_rim",
+                "3-Phase Multi-Otsu Grayscale (1 = Matrix, 2 = Rim/Transition, 3 = Pore)": "3phase_multi_otsu",
+                "3-Phase Octave ms3phase.m BMP (0→1 Matrix, 255→2 Pore, 127/128→3 Fluid2)": "3phase_octave_ms3phase",
+            }
+            m3_mode = m3_map[m3_label]
+            rim_vox = 1
+            custom_t12: tuple[int, int] | None = None
+            if m3_mode == "3phase_morph_rim":
+                rim_vox = int(m3c2.slider("Rim Thickness (vox)", 1, 5, 1))
+            elif m3_mode == "3phase_multi_otsu" and gray_sub is not None:
+                at1, at2 = eng.compute_multi_otsu_thresholds(gray_sub, classes=3)
+                tr = m3c2.slider("Multi-Otsu (T1, T2)", 1, 254, (int(at1), int(at2)))
+                custom_t12 = (int(tr[0]), int(tr[1]))
 
-        rim_vox = 1
-        custom_t12: tuple[int, int] | None = None
-        if m3_mode == "3phase_morph_rim":
-            rim_vox = int(m3c2.slider("Tebal Rim / Semen (voxel)", 1, 5, 1))
-        elif m3_mode == "3phase_multi_otsu":
-            if m3_gray is None:
-                m3c2.warning("Sub-sampel ini tidak memiliki `gray_sub.npy`. Gunakan mode Morphological Rim.")
-            else:
-                auto_t1, auto_t2 = eng.compute_multi_otsu_thresholds(m3_gray, classes=3)
-                t_range = m3c2.slider(
-                    "Ambang Multi-Otsu (T1, T2)",
-                    min_value=1,
-                    max_value=254,
-                    value=(int(auto_t1), int(auto_t2)),
-                )
-                custom_t12 = (int(t_range[0]), int(t_range[1]))
+            export_4col = m3c3.checkbox("Also export 4-col (`i j k phase`)", value=False)
 
-        m3_fmt_label = m3c3.selectbox(
-            "Format Ekspor File Angka",
-            options=[
-                "Fortran 1-Kolom (F-order: i→j→k)",
-                "4-Kolom Koordinat (i j k phase)",
-                "Keduanya (1-Kolom + 4-Kolom + .vti)",
-            ],
-        )
-
-        can_preview_m3 = not (m3_mode == "3phase_multi_otsu" and m3_gray is None)
-        if can_preview_m3:
             phase_zyx, m3_stats = eng.build_m3phase_volume(
-                pore_mask=m3_mask,
+                pore_mask=pore_mask,
                 mode=m3_mode,
-                gray_vol=m3_gray,
+                gray_vol=gray_sub,
                 rim_voxels=rim_vox,
                 pore_is_dark=pore_is_zero,
                 custom_thresholds=custom_t12,
             )
-            p_cols = st.columns(m3_stats["nphase"] + 1)
-            p_cols[0].metric("Jumlah Fasa (`nphase`)", f"{m3_stats['nphase']}")
-            for p_id in range(1, m3_stats["nphase"] + 1):
-                p_cols[p_id].metric(
-                    f"Phase {p_id}: {m3_stats['legend'][p_id]}",
-                    f"{m3_stats['fractions_pct'][p_id]:.2f} %",
-                    f"{m3_stats['counts'][p_id]:,} vox",
+
+            # Live Slice & Phase Fraction Preview
+            slice_idx = st.slider("Local Preview Z-Slice", 0, sub_nz - 1, sub_nz // 2)
+            pm_cols = st.columns(m3_stats["nphase"] + 2)
+            pm_cols[0].metric("Active Porosity (φ)", f"{phi_bin:.2f} %")
+            pm_cols[1].metric("Phase Count", f"{m3_stats['nphase']}-Phase")
+            for pid in range(1, m3_stats["nphase"] + 1):
+                pm_cols[pid + 1].metric(
+                    f"P{pid}: {m3_stats['legend'][pid]}",
+                    f"{m3_stats['fractions_pct'][pid]:.2f} %",
                 )
 
-            # Compact 2D phase map preview
-            mid_z = phase_zyx.shape[0] // 2
-            fig_m3, ax_m3 = plt.subplots(1, 1, figsize=(4.6, 3.4), dpi=130)
-            style_dark_axes(fig_m3, [ax_m3])
-            im_handle = ax_m3.imshow(phase_zyx[mid_z], cmap="viridis", vmin=1, vmax=m3_stats["nphase"])
-            ax_m3.set_title(
-                f"Preview Peta Fasa `{sub_name}` (Z-mid={mid_z}, nphase={m3_stats['nphase']})",
-                fontsize=9.5,
-            )
-            ax_m3.axis("off")
-            cbar = fig_m3.colorbar(im_handle, ax=ax_m3, ticks=list(range(1, m3_stats["nphase"] + 1)), fraction=0.046)
-            cbar.ax.yaxis.set_tick_params(color="#cbd5e1")
-            plt.setp(plt.getp(cbar.ax.axes, "yticklabels"), color="#f8fafc")
-            fig_m3.tight_layout()
+            panels: list[tuple[np.ndarray, str, str]] = []
+            if gray_sub is not None:
+                panels.append((gray_sub[slice_idx], f"Grayscale (Z={z0 + slice_idx})", "gray"))
+            panels.append((pore_mask[slice_idx], f"Binary Mask (φ={phi_bin:.1f}%)", "binary_r"))
+            panels.append((phase_zyx[slice_idx], f"m3phase Map ({m3_stats['nphase']}-Phase)", "viridis"))
 
-            prev_col1, prev_col2 = st.columns([1.2, 1.5])
-            with prev_col1:
-                st.pyplot(fig_m3, use_container_width=True)
-            plt.close(fig_m3)
+            fig, axes = plt.subplots(1, len(panels), figsize=(4.2 * len(panels), 3.6), dpi=135)
+            ax_list = [axes] if len(panels) == 1 else list(axes)
+            style_plot_axes(fig, ax_list)
+            for ax, (im2d, ttl, cm) in zip(ax_list, panels):
+                ax.imshow(im2d, cmap=cm)
+                ax.set_title(ttl, fontsize=9.5, fontweight="bold")
+                ax.axis("off")
+            fig.tight_layout()
+            st.pyplot(fig, use_container_width=True)
+            plt.close(fig)
 
-            with prev_col2:
-                set_as_solver_input = st.checkbox(
-                    f"Jadikan sebagai file input aktif solver Fortran (`Data_{sub_name}.txt`, nphase={m3_stats['nphase']})",
-                    value=(m3_mode in ("2phase_matrix1_pore2", "3phase_morph_rim", "3phase_multi_otsu")),
-                    help="Memperbarui Data_<sub_name>.txt & nphase agar Tab 3 (amodel.f / Garboczi elas3d_mpi.f) langsung memakai struktur fasa ini.",
-                )
-                out_1col = m3_target_dir / f"{sub_name}_m3phase_1col.txt"
-                out_4col = m3_target_dir / f"{sub_name}_m3phase_4col_ijk.txt"
-
-                if st.button(
-                    f"🚀 Konversi & Ekspor File `m3phase` untuk `{sub_name}`",
-                    type="primary",
-                    use_container_width=True,
+            if st.button(
+                f"Save Sub-Volume `{target_sub}` & Unlock Step 2 →",
+                type="primary",
+                use_container_width=True,
+            ):
+                with circular_loading_popup(
+                    f"Saving Sub-Volume `{target_sub}`",
+                    f"Exporting {sub_nx}×{sub_ny}×{sub_nz} volume to 01_subvolumes/ (Fortran F-order Data.txt, Palabos .dat) and 05_paraview/ (.vti)...",
                 ):
-                    exported_files: list[str] = []
-                    with circular_loading_popup(
-                        f"Mengekspor Konversi m3phase ({m3_stats['nphase']}-Fasa)",
-                        f"Menulis array fasa Fortran F-order untuk `{sub_name}`...",
-                    ):
-                        np.save(m3_target_dir / "phase_vol.npy", phase_zyx)
-                        pv_dir = m3_target_dir / "paraview"
-                        pv_dir.mkdir(exist_ok=True)
-                        vti_p = eng.write_vti(
-                            phase_zyx,
-                            pv_dir / f"{sub_name}_m3phase.vti",
-                            voxel_um=active_vox,
-                            array_name="m3phase_id",
-                        )
-                        exported_files.append(str(vti_p.name))
+                    proj_meta["voxel_um"] = voxel_um
+                    proj_meta["pore_is_zero"] = pore_is_zero
+                    eng.save_project(proj_dir, proj_meta)
 
-                        if "1-Kolom" in m3_fmt_label or "Keduanya" in m3_fmt_label:
-                            eng.export_m3phase_txt(phase_zyx, out_1col, fmt="1col_fortran")
-                            exported_files.append(out_1col.name)
-                        if "4-Kolom" in m3_fmt_label or "Keduanya" in m3_fmt_label:
-                            eng.export_m3phase_txt(phase_zyx, out_4col, fmt="4col_ijk")
-                            exported_files.append(out_4col.name)
-
-                        if set_as_solver_input:
-                            solver_txt = m3_target_dir / f"Data_{sub_name}.txt"
-                            if out_1col.exists():
-                                shutil.copy2(out_1col, solver_txt)
-                            else:
-                                eng.export_m3phase_txt(phase_zyx, solver_txt, fmt="1col_fortran")
-                            exported_files.append(solver_txt.name)
-                            save_summary(
-                                sub_name,
-                                {
-                                    "nphase": m3_stats["nphase"],
-                                    "m3phase_mode": m3_mode,
-                                    "m3phase_fractions_pct": m3_stats["fractions_pct"],
-                                },
-                            )
-
-                    trigger_completion_alarm(
-                        f"Ekspor m3phase `{sub_name}` Selesai",
-                        f"Mode {m3_stats['nphase']}-Fasa tersimpan: {', '.join(exported_files)}.",
+                    eng.save_project_subvolume(
+                        project_dir=proj_dir,
+                        sub_name=target_sub,
+                        pore_mask=pore_mask,
+                        voxel_um=voxel_um,
+                        gray_sub=gray_sub,
+                        phase_zyx=phase_zyx,
+                        nphase=m3_stats["nphase"],
+                        extra_summary={
+                            "x0": x0,
+                            "y0": y0,
+                            "z0": z0,
+                            "otsu_threshold": active_thresh,
+                            "porosity_otsu_pct": round(phi_otsu, 3) if phi_otsu is not None else None,
+                            "m3phase_mode": m3_mode,
+                            "m3phase_fractions_pct": m3_stats["fractions_pct"],
+                        },
                     )
-                    st.rerun()
+                    if export_4col:
+                        eng.export_m3phase_txt(
+                            phase_zyx,
+                            d01 / f"Data_{target_sub}_4col_ijk.txt",
+                            fmt="4col_ijk",
+                        )
 
+                    fig_s, ax_s = plt.subplots(1, len(panels), figsize=(4.2 * len(panels), 3.6), dpi=180)
+                    ax_s_list = [ax_s] if len(panels) == 1 else list(ax_s)
+                    for axs, (im2d, ttl, cm) in zip(ax_s_list, panels):
+                        axs.imshow(im2d, cmap=cm)
+                        axs.set_title(ttl, fontsize=9.5)
+                        axs.axis("off")
+                    fig_s.tight_layout()
+                    fig_s.savefig(d01 / f"{target_sub}_segmentation.png", dpi=180)
+                    plt.close(fig_s)
 
-# ===========================================================================
-# TAB 2: Material Analysis (Porosity, Percolation, PSD & GSD)
-# ===========================================================================
-with tab2:
-    st.subheader(f"2. Analisis Sifat Material Batuan — `{sub_name}`")
-    sdir = get_sub_dir(sub_name)
-    mask_path = sdir / "pore_mask.npy"
+                trigger_completion_alarm(
+                    f"Step 1 Complete — `{target_sub}` Saved",
+                    f"Grid {sub_nx}×{sub_ny}×{sub_nz} (φ = {phi_bin:.2f}%, {m3_stats['nphase']}-Phase) saved. Step 2 (Material) is now unlocked!",
+                )
+                st.rerun()
 
-    if not mask_path.exists():
-        st.info(f"Sub-sampel `{sub_name}` belum diekstrak. Silakan jalankan **Tab 1** terlebih dahulu.")
-    else:
-        render_pore_variation_widget("tab2_material", sub_name)
+        if gates["completed"][1]:
+            render_project_pore_variation_widget("step1", proj_dir, active_sub)
+            if st.button("Continue to Step 2: Material Analysis →", type="secondary", use_container_width=True):
+                st.session_state["active_step"] = 2
+                st.rerun()
 
-        sub_nx_m, sub_ny_m, sub_nz_m, sub_vox_m, _ = get_sub_dimensions(sub_name)
-        st.caption(
-            f"Grid Aktif: **{sub_nx_m} × {sub_ny_m} × {sub_nz_m}** voxel | Resolusi: **{sub_vox_m} µm/voxel**"
-        )
+    # =======================================================================
+    # STEP 2: ROCK MATERIAL ANALYSIS (POROSITY, PERCOLATION, PSD & GSD)
+    # =======================================================================
+    elif cur_step == 2:
+        st.subheader(f"Step 2 — Rock Material Analysis (`{active_sub}`)")
+        render_project_pore_variation_widget("step2", proj_dir, active_sub)
+
+        mask_p = d01 / f"{active_sub}_pore_mask.npy"
+        sub_vox = float(sub_meta.get("voxel_um", voxel_um))
 
         if st.button(
-            f"🔬 Jalankan Analisis Porositas, Perkolasi 3-Sumbu, PSD & GSD (`{sub_name}`)",
+            f"Run 3D Porosity, Percolation, PSD & GSD Analysis (`{active_sub}`)",
             type="primary",
             use_container_width=True,
         ):
             with circular_loading_popup(
-                f"Analisis Material 3D — `{sub_name}`",
-                "Menghitung porositas total/efektif/terisolasi, 3D Euclidean Distance Transform, serta watershed PSD & GSD...",
+                f"Analyzing Rock Microstructure — `{active_sub}`",
+                "Computing total/effective/isolated porosity, 3-axis percolation, 3D EDT, and watershed PSD & GSD...",
             ):
-                pore_mask = np.load(mask_path)
-                mat = eng.analyze_material(pore_mask, voxel_um=sub_vox_m)
-                np.save(sdir / "pore_labels.npy", mat["pore_labels"])
-                np.save(sdir / "pore_edt.npy", mat["pore_edt"])
+                pmask = np.load(mask_p)
+                mat = eng.analyze_material(pmask, voxel_um=sub_vox)
+
+                np.save(d02 / f"{active_sub}_pore_labels.npy", mat["pore_labels"])
+                np.save(d02 / f"{active_sub}_pore_edt.npy", mat["pore_edt"])
                 eng.write_vti(
-                    mat["pore_edt"] * sub_vox_m,
-                    sdir / "paraview" / f"{sub_name}_pore_radius_map.vti",
-                    voxel_um=sub_vox_m,
+                    mat["pore_edt"] * sub_vox,
+                    d05 / f"{active_sub}_pore_radius_map.vti",
+                    voxel_um=sub_vox,
                     array_name="pore_radius_um",
                 )
 
-                fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.2), dpi=180)
-                style_dark_axes(fig, [ax1, ax2])
-                if len(mat["pore_diams_um"]):
-                    ax1.hist(mat["pore_diams_um"], bins=30, color="#facc15", edgecolor="#0b0f19", alpha=0.9)
-                ax1.set_title(
-                    f"Pore Size Distribution ({sub_name})\nMean = {mat['psd_mean_um']} µm | Median = {mat['psd_median_um']} µm"
+                pd.DataFrame({"pore_diameter_um": mat["pore_diams_um"]}).to_csv(
+                    d02 / f"{active_sub}_psd.csv", index=False
                 )
+                pd.DataFrame({"grain_diameter_um": mat["grain_diams_um"]}).to_csv(
+                    d02 / f"{active_sub}_gsd.csv", index=False
+                )
+
+                fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.0), dpi=170)
+                style_plot_axes(fig, [ax1, ax2])
+                bar_c1 = "#FACC15" if st.session_state["theme"] == "dark" else "#0F0F10"
+                bar_c2 = "#38BDF8" if st.session_state["theme"] == "dark" else "#4B5563"
+                if len(mat["pore_diams_um"]):
+                    ax1.hist(mat["pore_diams_um"], bins=28, color=bar_c1, edgecolor="white", alpha=0.9)
+                ax1.set_title(f"Pore Size Distribution ({active_sub})\nMean = {mat['psd_mean_um']} µm | Median = {mat['psd_median_um']} µm")
                 ax1.set_xlabel("Equivalent Pore Diameter (µm)")
                 ax1.set_ylabel("Pore Count")
 
                 if len(mat["grain_diams_um"]):
-                    ax2.hist(mat["grain_diams_um"], bins=30, color="#38bdf8", edgecolor="#0b0f19", alpha=0.9)
-                ax2.set_title(
-                    f"Grain Size Distribution ({sub_name})\nMean = {mat['gsd_mean_um']} µm | Median = {mat['gsd_median_um']} µm"
-                )
+                    ax2.hist(mat["grain_diams_um"], bins=28, color=bar_c2, edgecolor="white", alpha=0.9)
+                ax2.set_title(f"Grain Size Distribution ({active_sub})\nMean = {mat['gsd_mean_um']} µm | Median = {mat['gsd_median_um']} µm")
                 ax2.set_xlabel("Equivalent Grain Diameter (µm)")
                 ax2.set_ylabel("Grain Count")
                 fig.tight_layout()
-                fig.savefig(sdir / f"{sub_name}_poin3_psd_gsd.png", dpi=180, facecolor=fig.get_facecolor())
+                fig.savefig(d02 / f"{active_sub}_psd_gsd.png", dpi=180, facecolor=fig.get_facecolor())
                 plt.close(fig)
-
-                pd.DataFrame({"pore_diameter_um": mat["pore_diams_um"]}).to_csv(
-                    sdir / f"{sub_name}_psd.csv", index=False
-                )
-                pd.DataFrame({"grain_diameter_um": mat["grain_diams_um"]}).to_csv(
-                    sdir / f"{sub_name}_gsd.csv", index=False
-                )
 
                 scalar_keys = [
                     "porosity_total_pct",
@@ -1486,71 +1906,91 @@ with tab2:
                     "gsd_median_um",
                     "gsd_max_um",
                 ]
-                save_summary(sub_name, {k: mat[k] for k in scalar_keys})
+                mat_scalars = {k: mat[k] for k in scalar_keys}
+                (d02 / f"{active_sub}_material.json").write_text(
+                    json.dumps(mat_scalars, indent=2), encoding="utf-8"
+                )
+                eng.update_project_subsample_metrics(proj_dir, active_sub, mat_scalars)
 
             trigger_completion_alarm(
-                f"Analisis Material `{sub_name}` Selesai",
-                f"φ_total = {mat['porosity_total_pct']}%, φ_eff = {mat['porosity_eff_pct']}%, "
-                f"Mean PSD = {mat['psd_mean_um']} µm, Mean GSD = {mat['gsd_mean_um']} µm.",
+                f"Step 2 Complete — Material Analysis `{active_sub}`",
+                f"Total φ = {mat['porosity_total_pct']}%, Effective φ = {mat['porosity_eff_pct']}%, "
+                f"Mean PSD = {mat['psd_mean_um']} µm. Step 3 (Physics Sim) is now unlocked!",
             )
+            st.rerun()
 
-        summ = load_summary(sub_name)
-        if "porosity_total_pct" in summ:
+        mat_json_p = d02 / f"{active_sub}_material.json"
+        if mat_json_p.exists():
+            m_res = json.loads(mat_json_p.read_text(encoding="utf-8"))
             c1, c2, c3, c4, c5 = st.columns(5)
-            c1.metric("Porositas Total", f"{summ['porosity_total_pct']} %")
-            c2.metric("Porositas Efektif", f"{summ['porosity_eff_pct']} %")
-            c3.metric("Porositas Terisolasi", f"{summ.get('porosity_iso_pct', 0.0)} %")
-            c4.metric("Mean Pore Diam (PSD)", f"{summ['psd_mean_um']} µm")
-            c5.metric("Mean Grain Diam (GSD)", f"{summ['gsd_mean_um']} µm")
+            c1.metric("Total Porosity", f"{m_res['porosity_total_pct']} %")
+            c2.metric("Effective Porosity", f"{m_res['porosity_eff_pct']} %")
+            c3.metric("Isolated Porosity", f"{m_res['porosity_iso_pct']} %")
+            c4.metric("Mean Pore (PSD)", f"{m_res['psd_mean_um']} µm")
+            c5.metric("Mean Grain (GSD)", f"{m_res['gsd_mean_um']} µm")
 
             pc1, pc2, pc3 = st.columns(3)
-            pc1.metric("Perkolasi Sumbu-X", f"{summ.get('porosity_perc_x_pct', 0.0)} %")
-            pc2.metric("Perkolasi Sumbu-Y", f"{summ.get('porosity_perc_y_pct', 0.0)} %")
-            pc3.metric("Perkolasi Sumbu-Z", f"{summ.get('porosity_perc_z_pct', 0.0)} %")
+            pc1.metric("Percolation X-Axis", f"{m_res['porosity_perc_x_pct']} %")
+            pc2.metric("Percolation Y-Axis", f"{m_res['porosity_perc_y_pct']} %")
+            pc3.metric("Percolation Z-Axis", f"{m_res['porosity_perc_z_pct']} %")
 
-            img_p = sdir / f"{sub_name}_poin3_psd_gsd.png"
-            if img_p.exists():
-                st.image(str(img_p), use_container_width=True)
+            fig_p = d02 / f"{active_sub}_psd_gsd.png"
+            if fig_p.exists():
+                st.image(str(fig_p), use_container_width=True)
 
+            if st.button("Continue to Step 3: Physics Simulations →", type="secondary", use_container_width=True):
+                st.session_state["active_step"] = 3
+                st.rerun()
 
-# ===========================================================================
-# TAB 3: Physics Simulations & Auto-Edit Fortran / Palabos
-# ===========================================================================
-with tab3:
-    st.subheader(f"3. Simulasi Fisika Batuan & Auto-Edit Solver — `{sub_name}`")
-    sdir = get_sub_dir(sub_name)
-    summ = load_summary(sub_name)
-    nx_s, ny_s, nz_s, sub_vox_s, saved_nphase = get_sub_dimensions(sub_name)
-    phi_frac = (summ.get("porosity_total_pct") or summ.get("porosity_binary_pct") or 18.0) / 100.0
-    data_txt = sdir / f"Data_{sub_name}.txt"
-    pal_dat = sdir / f"{sub_name}_palabos.dat"
+    # =======================================================================
+    # STEP 3: PHYSICS SIMULATIONS (ALL 3 SOLVERS REQUIRED TO UNLOCK STEP 4)
+    # =======================================================================
+    elif cur_step == 3:
+        st.subheader(f"Step 3 — Physics Solvers (`{active_sub}`)")
+        render_project_pore_variation_widget("step3", proj_dir, active_sub)
 
-    if not data_txt.exists():
-        st.info(f"File `{data_txt.name}` belum tersedia. Silakan ekstrak sub-sampel di **Tab 1** terlebih dahulu.")
-    else:
-        st.markdown(
-            f'<div class="drp-infobox">'
-            f"<b>Sub-Sampel Aktif:</b> <code>{sub_name}</code> &nbsp;|&nbsp; "
-            f"<b>Dimensi Grid Aktual:</b> <code>nx={nx_s}, ny={ny_s}, nz={nz_s}</code> "
-            f"({nx_s * ny_s * nz_s:,} elemen) &nbsp;|&nbsp; "
-            f"<b>File Fasa Aktif:</b> <code>{data_txt.name}</code> (<code>nphase={saved_nphase}</code>) &nbsp;|&nbsp; "
-            f"<b>Porositas Referensi:</b> <code>{phi_frac * 100:.2f}%</code>"
-            f"</div>",
-            unsafe_allow_html=True,
-        )
+        mask_p = d01 / f"{active_sub}_pore_mask.npy"
+        shape_zyx = np.load(mask_p, mmap_mode="r").shape
+        nz_s, ny_s, nx_s = int(shape_zyx[0]), int(shape_zyx[1]), int(shape_zyx[2])
+        sub_vox = float(sub_meta.get("voxel_um", voxel_um))
+        saved_nphase = int(sub_meta.get("nphase", 2))
+        phi_frac = (sub_meta.get("porosity_total_pct") or sub_meta.get("porosity_binary_pct") or 18.0) / 100.0
+        data_txt = d01 / f"Data_{active_sub}.txt"
+        pal_dat = d01 / f"{active_sub}_palabos.dat"
 
-        sim_tab1, sim_tab2, sim_tab3 = st.tabs([
-            "⚡ Resistivity FEM (amodel.f)",
-            "🪨 Garboczi Elasticity MPI (elas3d_mpi.f)",
-            "🌊 LBM Permeability (Palabos 3D)",
+        # --- Clear 3-Solver Progress Checklist ---
+        sol_st = gates["solvers"]
+        chk1, chk2, chk3 = st.columns(3)
+        for col_c, title_c, done_c in (
+            (chk1, "1. Resistivity FEM (`amodel.f`)", sol_st["resistivity"]),
+            (chk2, "2. Garboczi Elasticity (`elas3d_mpi.f`)", sol_st["elasticity"]),
+            (chk3, "3. LBM Permeability (`Palabos 3D`)", sol_st["permeability"]),
+        ):
+            icon_c = "✅ Completed" if done_c else "⏳ Pending"
+            pill_cls = "el-pill el-pill-done" if done_c else "el-pill"
+            col_c.markdown(
+                f"""
+                <div class="el-tcard">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <span style="font-weight:700;font-size:0.88rem;">{title_c}</span>
+                        <span class="{pill_cls}">{icon_c}</span>
+                    </div>
+                    <div class="el-tcard-sub">Grid: {nx_s}×{ny_s}×{nz_s} • Active Phases: {saved_nphase}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        s_tab1, s_tab2, s_tab3 = st.tabs([
+            f"{'✓ ' if sol_st['resistivity'] else ''}1. Resistivity (amodel.f)",
+            f"{'✓ ' if sol_st['elasticity'] else ''}2. Garboczi Elasticity (elas3d_mpi.f)",
+            f"{'✓ ' if sol_st['permeability'] else ''}3. Permeability (Palabos 3D)",
         ])
 
-        # --- Sub-Tab 1: Electrical Resistivity (amodel.f) ---
-        with sim_tab1:
-            render_pore_variation_widget("tab3_resistivity", sub_name)
-
+        # --- Solver 1: Resistivity ---
+        with s_tab1:
             rc_mode = st.radio(
-                "Mode Jumlah Fasa Listrik (`amodel.f`)",
+                "Electrical Phase Mode (`amodel.f`)",
                 options=[2, 3],
                 index=1 if saved_nphase == 3 else 0,
                 format_func=lambda x: f"{x}-Phase Microstructure (nphase={x})",
@@ -1558,57 +1998,54 @@ with tab3:
             )
             if rc_mode == 2:
                 c1, c2, c3, c4 = st.columns(4)
-                sig_p1 = c1.number_input("σ Phase 1 — Matriks (S/m)", value=0.0, format="%.6f")
-                sig_p2 = c2.number_input("σ Phase 2 — Brine Pori (S/m)", value=1.0, format="%.4f")
+                sig_p1 = c1.number_input("σ Phase 1 — Matrix (S/m)", value=0.0, format="%.6f")
+                sig_p2 = c2.number_input("σ Phase 2 — Brine Pore (S/m)", value=1.0, format="%.4f")
                 sig_p3 = 0.0
-                e_kmax = c3.number_input("kmax (amodel)", min_value=5, max_value=300, value=40)
-                e_ldemb = c4.number_input("ldemb (amodel)", min_value=10, max_value=300, value=50)
-                ref_brine_sigma = sig_p2
+                e_kmax = int(c3.number_input("kmax (amodel)", 5, 300, 40))
+                e_ldemb = int(c4.number_input("ldemb (amodel)", 10, 300, 50))
+                ref_sigma = sig_p2
             else:
                 c1, c2, c3, c4, c5 = st.columns(5)
-                sig_p1 = c1.number_input("σ Phase 1 — Matriks (S/m)", value=0.0, format="%.6f")
+                sig_p1 = c1.number_input("σ Phase 1 — Matrix (S/m)", value=0.0, format="%.6f")
                 sig_p2 = c2.number_input("σ Phase 2 — Clay Rim (S/m)", value=0.05, format="%.4f")
-                sig_p3 = c3.number_input("σ Phase 3 — Brine Pori (S/m)", value=1.0, format="%.4f")
-                e_kmax = c4.number_input("kmax (amodel)", min_value=5, max_value=300, value=40)
-                e_ldemb = c5.number_input("ldemb (amodel)", min_value=10, max_value=300, value=50)
-                ref_brine_sigma = sig_p3
+                sig_p3 = c3.number_input("σ Phase 3 — Brine Pore (S/m)", value=1.0, format="%.4f")
+                e_kmax = int(c4.number_input("kmax (amodel)", 5, 300, 40))
+                e_ldemb = int(c5.number_input("ldemb (amodel)", 10, 300, 50))
+                ref_sigma = sig_p3
 
             ec1, ec2, ec3 = st.columns(3)
-            ex = ec1.number_input("Applied Field Ex", value=1.0)
-            ey = ec2.number_input("Applied Field Ey", value=1.0)
-            ez = ec3.number_input("Applied Field Ez", value=1.0)
+            ex = ec1.number_input("Ex", value=1.0)
+            ey = ec2.number_input("Ey", value=1.0)
+            ez = ec3.number_input("Ez", value=1.0)
 
-            run_dir = sdir / "electricity"
-            if st.button("⚡ Auto-Edit amodel.f, Compile & Run", type="primary", use_container_width=True):
+            run_dir_r = d03 / "resistivity" / active_sub
+            if st.button("Auto-Edit `amodel.f`, Compile & Run", type="primary", use_container_width=True):
                 if not amodel_tpl.exists():
-                    st.error(f"Template `{amodel_tpl}` tidak ditemukan. Sesuaikan path di sidebar.")
+                    st.error(f"Template `{amodel_tpl}` not found. Check Solver Settings in sidebar.")
                 else:
-                    run_dir.mkdir(exist_ok=True)
+                    run_dir_r.mkdir(parents=True, exist_ok=True)
                     with circular_loading_popup(
-                        f"Menjalankan Solver Resistivitas FEM (`amodel.f`)",
-                        f"Auto-patching grid {nx_s}×{ny_s}×{nz_s} (nphase={rc_mode}), kompilasi gfortran -O2, dan relaksasi gradien konjugat...",
+                        f"Running Resistivity FEM (`amodel.f`)",
+                        f"Auto-patching {nx_s}×{ny_s}×{nz_s} grid (nphase={rc_mode}), compiling via gfortran, and solving...",
                     ):
-                        # Ensure input phase file matches requested nphase
-                        target_in_name = data_txt.name
+                        in_name = data_txt.name
                         if rc_mode == 3 and saved_nphase < 3:
-                            base_m = np.load(sdir / "pore_mask.npy")
-                            ph3, _ = eng.build_m3phase_volume(base_m, mode="3phase_morph_rim", rim_voxels=1)
-                            target_in_name = f"Data_{sub_name}_3phase.txt"
-                            eng.export_m3phase_txt(ph3, run_dir / target_in_name, fmt="1col_fortran")
+                            ph3, _ = eng.build_m3phase_volume(np.load(mask_p), mode="3phase_morph_rim", rim_voxels=1)
+                            in_name = f"Data_{active_sub}_3phase.txt"
+                            eng.export_m3phase_txt(ph3, run_dir_r / in_name, fmt="1col_fortran")
                         elif rc_mode == 2 and saved_nphase > 2:
-                            base_m = np.load(sdir / "pore_mask.npy")
-                            target_in_name = f"Data_{sub_name}_2phase.txt"
-                            eng.write_fortran_data_txt(base_m, run_dir / target_in_name)
+                            in_name = f"Data_{active_sub}_2phase.txt"
+                            eng.write_fortran_data_txt(np.load(mask_p), run_dir_r / in_name)
                         else:
-                            shutil.copy2(data_txt, run_dir / target_in_name)
+                            shutil.copy2(data_txt, run_dir_r / in_name)
 
-                        _, changes = eng.patch_amodel_fortran(
+                        _, ch_r = eng.patch_amodel_fortran(
                             amodel_tpl,
-                            run_dir / "amodel.f",
+                            run_dir_r / "amodel.f",
                             nx=nx_s,
                             ny=ny_s,
                             nz=nz_s,
-                            input_file=target_in_name,
+                            input_file=in_name,
                             output_file="a.output.dat",
                             sigma_solid=sig_p1,
                             sigma_pore=sig_p2,
@@ -1617,246 +2054,203 @@ with tab3:
                             ex=ex,
                             ey=ey,
                             ez=ez,
-                            kmax=int(e_kmax),
-                            ldemb=int(e_ldemb),
+                            kmax=e_kmax,
+                            ldemb=e_ldemb,
                         )
-                        rc1, out1 = eng.run_cmd(["gfortran", "-O2", "amodel.f", "-o", "amodel.exe"], run_dir)
-                        rc2, out2 = (0, "")
-                        parsed_res: dict[str, Any] = {}
+                        rc1, out1 = eng.run_cmd(["gfortran", "-O2", "amodel.f", "-o", "amodel.exe"], run_dir_r)
+                        parsed_r: dict[str, Any] = {}
+                        out2 = ""
                         if rc1 == 0:
-                            rc2, out2 = eng.run_cmd(["./amodel.exe"], run_dir)
-                            if (run_dir / "a.output.dat").exists():
-                                parsed_res = eng.parse_amodel_output(
-                                    run_dir / "a.output.dat",
-                                    sigma_pore=ref_brine_sigma,
-                                    porosity=phi_frac,
+                            _, out2 = eng.run_cmd(["./amodel.exe"], run_dir_r)
+                            if (run_dir_r / "a.output.dat").exists():
+                                parsed_r = eng.parse_amodel_output(
+                                    run_dir_r / "a.output.dat", sigma_pore=ref_sigma, porosity=phi_frac
                                 )
-                                save_summary(sub_name, parsed_res)
+                                (run_dir_r / "result.json").write_text(
+                                    json.dumps(parsed_r, indent=2), encoding="utf-8"
+                                )
+                                eng.update_project_subsample_metrics(proj_dir, active_sub, parsed_r)
 
-                    with st.expander("🔍 Audit Baris `amodel.f` yang Otomatis Diubah", expanded=False):
-                        st.markdown("\n".join(f"- {c}" for c in changes))
-
+                    with st.expander("Audit Modified `amodel.f` Lines", expanded=False):
+                        st.markdown("\n".join(f"- {c}" for c in ch_r))
                     if rc1 != 0:
-                        st.error("Kompilasi `gfortran` gagal:")
+                        st.error("`gfortran` compilation failed:")
                         st.code(out1)
                     else:
-                        st.code(out2[-2000:] if out2 else "Selesai (hasil ditulis ke a.output.dat)")
                         trigger_completion_alarm(
-                            f"Simulasi Resistivitas `{sub_name}` Selesai",
-                            f"σ_eff = {parsed_res.get('sigma_eff_S_m')} S/m | "
-                            f"F = {parsed_res.get('formation_factor_F')} | m = {parsed_res.get('cementation_m')}",
+                            f"Resistivity Solver Complete (`{active_sub}`)",
+                            f"σ_eff = {parsed_r.get('sigma_eff_S_m')} S/m | F = {parsed_r.get('formation_factor_F')} | m = {parsed_r.get('cementation_m')}",
                         )
+                        st.rerun()
 
-            summ_r = load_summary(sub_name)
-            if "sigma_eff_S_m" in summ_r:
-                rm1, rm2, rm3, rm4 = st.columns(4)
-                rm1.metric("σ Efektif", f"{summ_r.get('sigma_eff_S_m')} S/m")
-                rm2.metric("ρ Efektif", f"{summ_r.get('rho_eff_Ohm_m')} Ω·m")
-                rm3.metric("Formation Factor (F)", f"{summ_r.get('formation_factor_F')}")
-                rm4.metric("Eksponen Sementasi (m)", f"{summ_r.get('cementation_m')}")
+            res_json_p = run_dir_r / "result.json"
+            if res_json_p.exists():
+                rj = json.loads(res_json_p.read_text(encoding="utf-8"))
+                m1, m2, m3, m4 = st.columns(4)
+                m1.metric("Effective σ", f"{rj.get('sigma_eff_S_m')} S/m")
+                m2.metric("Effective ρ", f"{rj.get('rho_eff_Ohm_m')} Ω·m")
+                m3.metric("Formation Factor (F)", f"{rj.get('formation_factor_F')}")
+                m4.metric("Archie Exponent (m)", f"{rj.get('cementation_m')}")
 
-        # --- Sub-Tab 2: Garboczi Elasticity MPI (elas3d_mpi.f) ---
-        with sim_tab2:
-            render_pore_variation_widget("tab3_elasticity", sub_name)
-
+        # --- Solver 2: Garboczi Elasticity ---
+        with s_tab2:
             preset_names = list(eng.GARBOCZI_PRESETS.keys()) + ["Custom Manual Moduli"]
-            default_preset_idx = 3 if saved_nphase == 3 else 0
-            selected_preset = st.selectbox(
-                "Preset Fisika Batuan Garboczi (`elas3d_mpi.f`)",
+            sel_preset = st.selectbox(
+                "Garboczi Rock Physics Preset (`elas3d_mpi.f`)",
                 options=preset_names,
-                index=default_preset_idx,
+                index=3 if saved_nphase == 3 else 0,
             )
-
-            if selected_preset != "Custom Manual Moduli":
-                p_info = eng.GARBOCZI_PRESETS[selected_preset]
-                st.caption(f"📘 {p_info['description']}")
-                el_nphase = int(p_info["nphase"])
-                default_phases = p_info["phases"]
+            if sel_preset != "Custom Manual Moduli":
+                pinfo = eng.GARBOCZI_PRESETS[sel_preset]
+                st.caption(pinfo["description"])
+                el_nphase = int(pinfo["nphase"])
+                def_phases = pinfo["phases"]
             else:
                 el_nphase = int(
-                    st.radio(
-                        "Jumlah Fasa Elastisitas (`nphase`)",
-                        options=[2, 3],
-                        index=1 if saved_nphase == 3 else 0,
-                        horizontal=True,
-                    )
+                    st.radio("Number of Elastic Phases (`nphase`)", [2, 3], index=1 if saved_nphase == 3 else 0, horizontal=True)
                 )
-                default_phases = [
+                def_phases = [
                     {"name": "Phase 1 (Matrix)", "K_GPa": 37.0, "G_GPa": 44.0, "rho_kgm3": 2650.0},
                     {"name": "Phase 2 (Rim / Fluid)", "K_GPa": 2.2, "G_GPa": 0.0, "rho_kgm3": 1000.0},
                     {"name": "Phase 3 (Pore Fluid)", "K_GPa": 2.2, "G_GPa": 0.0, "rho_kgm3": 1000.0},
                 ][:el_nphase]
 
-            phase_moduli_inputs: list[tuple[float, float]] = []
-            phase_densities_inputs: list[float] = []
-
-            for idx_p in range(el_nphase):
-                dp = default_phases[idx_p]
+            mod_inputs: list[tuple[float, float]] = []
+            rho_inputs: list[float] = []
+            for ip in range(el_nphase):
+                dp = def_phases[ip]
                 pc1, pc2, pc3 = st.columns(3)
-                k_val = float(
+                kv = float(
                     pc1.number_input(
-                        f"K — {dp['name']} (GPa)",
-                        min_value=0.0,
-                        max_value=500.0,
-                        value=float(dp["K_GPa"]),
-                        step=0.5,
-                        key=f"garb_k_{selected_preset}_{el_nphase}_{idx_p}",
+                        f"K — {dp['name']} (GPa)", 0.0, 500.0, float(dp["K_GPa"]), 0.5, key=f"gk_{sel_preset}_{el_nphase}_{ip}"
                     )
                 )
-                g_val = float(
+                gv = float(
                     pc2.number_input(
-                        f"G — {dp['name']} (GPa)",
-                        min_value=0.0,
-                        max_value=500.0,
-                        value=float(dp["G_GPa"]),
-                        step=0.5,
-                        key=f"garb_g_{selected_preset}_{el_nphase}_{idx_p}",
+                        f"G — {dp['name']} (GPa)", 0.0, 500.0, float(dp["G_GPa"]), 0.5, key=f"gg_{sel_preset}_{el_nphase}_{ip}"
                     )
                 )
-                rho_val = float(
+                rv = float(
                     pc3.number_input(
-                        f"ρ — {dp['name']} (kg/m³)",
-                        min_value=0.0,
-                        max_value=8000.0,
-                        value=float(dp["rho_kgm3"]),
-                        step=10.0,
-                        key=f"garb_rho_{selected_preset}_{el_nphase}_{idx_p}",
+                        f"ρ — {dp['name']} (kg/m³)", 0.0, 8000.0, float(dp["rho_kgm3"]), 10.0, key=f"gr_{sel_preset}_{el_nphase}_{ip}"
                     )
                 )
-                phase_moduli_inputs.append((k_val, g_val))
-                phase_densities_inputs.append(rho_val)
+                mod_inputs.append((kv, gv))
+                rho_inputs.append(rv)
 
-            ec1, ec2, ec3 = st.columns([1.0, 1.0, 1.4])
-            el_kmax = int(ec1.number_input("kmax (elas3d)", min_value=5, max_value=200, value=20))
-            el_ldemb = int(ec2.number_input("ldemb (elas3d)", min_value=10, max_value=300, value=50))
-            rim_auto_vox = 1
+            ec1, ec2, ec3 = st.columns(3)
+            el_kmax = int(ec1.number_input("kmax (elas3d)", 5, 200, 20))
+            el_ldemb = int(ec2.number_input("ldemb (elas3d)", 10, 300, 50))
+            auto_rim = 1
             if el_nphase == 3 and saved_nphase < 3:
-                rim_auto_vox = int(
-                    ec3.number_input(
-                        "Auto 3-Phase Rim Thickness (voxel)",
-                        min_value=1,
-                        max_value=5,
-                        value=1,
-                        help="Karena Data.txt aktif masih 2-fasa, studio otomatis membuat file input 3-fasa (1=Matrix, 2=Clay Rim, 3=Pore).",
-                    )
-                )
+                auto_rim = int(ec3.number_input("Auto 3-Phase Rim (vox)", 1, 5, 1))
 
-            run_dir = sdir / "elasticity"
+            run_dir_e = d03 / "elasticity" / active_sub
             if st.button(
-                f"🪨 Auto-Edit Garboczi elas3d_mpi.f ({nx_s}×{ny_s}×{nz_s}, {el_nphase}-Phase), Compile MPI & Run",
+                f"Auto-Edit Garboczi `elas3d_mpi.f` ({nx_s}×{ny_s}×{nz_s}), Compile MPI & Run",
                 type="primary",
                 use_container_width=True,
             ):
                 if not elas_tpl.exists():
-                    st.error(f"Template `{elas_tpl}` tidak ditemukan. Sesuaikan path di sidebar.")
+                    st.error(f"Template `{elas_tpl}` not found. Check Solver Settings in sidebar.")
                 else:
-                    run_dir.mkdir(exist_ok=True)
-                    eff_cores = min(int(n_cores), max(1, nz_s // 2))
+                    run_dir_e.mkdir(parents=True, exist_ok=True)
+                    eff_np = min(n_cores, max(1, nz_s // 2))
                     with circular_loading_popup(
-                        f"Menjalankan Garboczi Elasticity MPI (`elas3d_mpi.f`)",
-                        f"Grid {nx_s}×{ny_s}×{nz_s} | {el_nphase}-Phase ({selected_preset}) | mpifort & mpirun -np {eff_cores}...",
+                        f"Running Garboczi Elasticity MPI (`elas3d_mpi.f`)",
+                        f"Grid {nx_s}×{ny_s}×{nz_s} ({el_nphase}-Phase) | mpifort & mpirun -np {eff_np}...",
                     ):
-                        target_in_name = data_txt.name
+                        in_name = data_txt.name
                         if el_nphase == 3 and saved_nphase < 3:
-                            base_m = np.load(sdir / "pore_mask.npy")
-                            ph3, _ = eng.build_m3phase_volume(
-                                base_m, mode="3phase_morph_rim", rim_voxels=rim_auto_vox
-                            )
-                            target_in_name = f"Data_{sub_name}_3phase.txt"
-                            eng.export_m3phase_txt(ph3, run_dir / target_in_name, fmt="1col_fortran")
+                            ph3, _ = eng.build_m3phase_volume(np.load(mask_p), mode="3phase_morph_rim", rim_voxels=auto_rim)
+                            in_name = f"Data_{active_sub}_3phase.txt"
+                            eng.export_m3phase_txt(ph3, run_dir_e / in_name, fmt="1col_fortran")
                         elif el_nphase == 2 and saved_nphase > 2:
-                            base_m = np.load(sdir / "pore_mask.npy")
-                            target_in_name = f"Data_{sub_name}_2phase.txt"
-                            eng.write_fortran_data_txt(base_m, run_dir / target_in_name)
+                            in_name = f"Data_{active_sub}_2phase.txt"
+                            eng.write_fortran_data_txt(np.load(mask_p), run_dir_e / in_name)
                         else:
-                            shutil.copy2(data_txt, run_dir / target_in_name)
+                            shutil.copy2(data_txt, run_dir_e / in_name)
 
-                        _, changes = eng.patch_elas3d_fortran(
+                        _, ch_e = eng.patch_elas3d_fortran(
                             elas_tpl,
-                            run_dir / "elas3d_mpi.f",
+                            run_dir_e / "elas3d_mpi.f",
                             nx=nx_s,
                             ny=ny_s,
                             nz=nz_s,
-                            input_file=target_in_name,
+                            input_file=in_name,
                             output_file="elas_output.out",
                             nphase=el_nphase,
-                            phase_moduli=phase_moduli_inputs,
+                            phase_moduli=mod_inputs,
                             kmax=el_kmax,
                             ldemb=el_ldemb,
                         )
                         rc1, out1 = eng.run_cmd(
                             ["mpifort", "-O2", "-fallow-argument-mismatch", "elas3d_mpi.f", "-o", "elas3d.exe"],
-                            run_dir,
+                            run_dir_e,
                         )
-                        rc2, out2 = (0, "")
-                        parsed_el: dict[str, Any] = {}
+                        parsed_e: dict[str, Any] = {}
                         if rc1 == 0:
-                            if (run_dir / "elas_output.out").exists():
-                                (run_dir / "elas_output.out").unlink()
-                            rc2, out2 = eng.run_cmd(
-                                ["mpirun", "--oversubscribe", "-np", str(eff_cores), "./elas3d.exe"],
-                                run_dir,
-                            )
-                            if (run_dir / "elas_output.out").exists():
-                                parsed_el = eng.parse_elas3d_output(
-                                    run_dir / "elas_output.out",
+                            if (run_dir_e / "elas_output.out").exists():
+                                (run_dir_e / "elas_output.out").unlink()
+                            eng.run_cmd(["mpirun", "--oversubscribe", "-np", str(eff_np), "./elas3d.exe"], run_dir_e)
+                            if (run_dir_e / "elas_output.out").exists():
+                                parsed_e = eng.parse_elas3d_output(
+                                    run_dir_e / "elas_output.out",
                                     porosity=phi_frac,
-                                    rho_solid_kgm3=phase_densities_inputs[0],
-                                    rho_fluid_kgm3=phase_densities_inputs[-1],
-                                    phase_densities_kgm3=phase_densities_inputs,
+                                    rho_solid_kgm3=rho_inputs[0],
+                                    rho_fluid_kgm3=rho_inputs[-1],
+                                    phase_densities_kgm3=rho_inputs,
                                 )
-                                parsed_el["elas_preset"] = selected_preset
-                                parsed_el["elas_nphase"] = el_nphase
-                                save_summary(sub_name, parsed_el)
+                                parsed_e["elas_preset"] = sel_preset
+                                parsed_e["elas_nphase"] = el_nphase
+                                (run_dir_e / "result.json").write_text(
+                                    json.dumps(parsed_e, indent=2), encoding="utf-8"
+                                )
+                                eng.update_project_subsample_metrics(proj_dir, active_sub, parsed_e)
 
-                    with st.expander("🔍 Audit Baris `elas3d_mpi.f` yang Otomatis Diubah", expanded=False):
-                        st.markdown("\n".join(f"- {c}" for c in changes))
-
+                    with st.expander("Audit Modified `elas3d_mpi.f` Lines", expanded=False):
+                        st.markdown("\n".join(f"- {c}" for c in ch_e))
                     if rc1 != 0:
-                        st.error("Kompilasi `mpifort` gagal:")
+                        st.error("`mpifort` compilation failed:")
                         st.code(out1)
-                    else:
-                        st.code(out2[-2500:] if out2 else "Selesai (lihat elas_output.out)")
-                        if parsed_el.get("K_GPa") is not None:
-                            trigger_completion_alarm(
-                                f"Simulasi Elastisitas Garboczi `{sub_name}` Selesai",
-                                f"K = {parsed_el.get('K_GPa')} GPa, G = {parsed_el.get('G_GPa')} GPa | "
-                                f"Vp = {parsed_el.get('Vp_m_s')} m/s, Vs = {parsed_el.get('Vs_m_s')} m/s.",
-                            )
-                        else:
-                            st.warning("Solver selesai namun modulus belum ter-parse. Periksa log MPI di atas.")
+                    elif parsed_e.get("K_GPa") is not None:
+                        trigger_completion_alarm(
+                            f"Garboczi Elasticity Complete (`{active_sub}`)",
+                            f"K = {parsed_e.get('K_GPa')} GPa, G = {parsed_e.get('G_GPa')} GPa | "
+                            f"Vp = {parsed_e.get('Vp_m_s')} m/s, Vs = {parsed_e.get('Vs_m_s')} m/s.",
+                        )
+                        st.rerun()
 
-            summ_e = load_summary(sub_name)
-            if summ_e.get("K_GPa") is not None:
-                em1, em2, em3, em4, em5, em6 = st.columns(6)
-                em1.metric("Bulk (K)", f"{summ_e.get('K_GPa')} GPa")
-                em2.metric("Shear (G)", f"{summ_e.get('G_GPa')} GPa")
-                em3.metric("Young (E)", f"{summ_e.get('E_GPa')} GPa")
-                em4.metric("Poisson (ν)", f"{summ_e.get('nu')}")
-                em5.metric("Vp", f"{summ_e.get('Vp_m_s')} m/s")
-                em6.metric("Vs", f"{summ_e.get('Vs_m_s')} m/s")
+            el_json_p = run_dir_e / "result.json"
+            if el_json_p.exists():
+                ej = json.loads(el_json_p.read_text(encoding="utf-8"))
+                e1, e2, e3, e4, e5, e6 = st.columns(6)
+                e1.metric("Bulk (K)", f"{ej.get('K_GPa')} GPa")
+                e2.metric("Shear (G)", f"{ej.get('G_GPa')} GPa")
+                e3.metric("Young (E)", f"{ej.get('E_GPa')} GPa")
+                e4.metric("Poisson (ν)", f"{ej.get('nu')}")
+                e5.metric("Vp", f"{ej.get('Vp_m_s')} m/s")
+                e6.metric("Vs", f"{ej.get('Vs_m_s')} m/s")
 
-        # --- Sub-Tab 3: LBM Permeability (Palabos 3D) ---
-        with sim_tab3:
-            render_pore_variation_widget("tab3_permeability", sub_name)
-
-            delta_p = st.number_input("Gradien Tekanan Lattice (Delta P Palabos)", value=0.00005, format="%.6f")
-            run_dir = sdir / "permeability"
+        # --- Solver 3: Palabos LBM Permeability ---
+        with s_tab3:
+            delta_p = st.number_input("Lattice Pressure Gradient (`Delta P`)", value=0.00005, format="%.6f")
+            run_dir_p = d03 / "permeability" / active_sub
             if st.button(
-                f"🌊 Jalankan Palabos 3D Permeability ({nx_s}×{ny_s}×{nz_s}) & Ekspor Velocity .vti",
+                f"Run Palabos 3D LBM Permeability ({nx_s}×{ny_s}×{nz_s}) & Export Velocity `.vti`",
                 type="primary",
                 use_container_width=True,
             ):
                 if not palabos_bin.exists():
-                    st.error(f"Binary Palabos tidak ditemukan di `{palabos_bin}`.")
+                    st.error(f"Palabos binary not found at `{palabos_bin}`. Check Solver Settings.")
                 else:
-                    run_dir.mkdir(exist_ok=True)
-                    tmp_dir = run_dir / "tmp"
-                    tmp_dir.mkdir(exist_ok=True)
+                    run_dir_p.mkdir(parents=True, exist_ok=True)
+                    tmp_p = run_dir_p / "tmp"
+                    tmp_p.mkdir(exist_ok=True)
                     if not pal_dat.exists():
-                        eng.write_palabos_dat(np.load(sdir / "pore_mask.npy"), pal_dat)
-                    shutil.copy2(pal_dat, run_dir / pal_dat.name)
-                    cmd = [
+                        eng.write_palabos_dat(np.load(mask_p), pal_dat)
+                    shutil.copy2(pal_dat, run_dir_p / pal_dat.name)
+                    cmd_p = [
                         "mpirun",
                         "--oversubscribe",
                         "-np",
@@ -1870,244 +2264,243 @@ with tab3:
                         f"{delta_p:.8f}",
                     ]
                     with circular_loading_popup(
-                        f"Menjalankan Lattice Boltzmann 3D (Palabos)",
-                        f"Simulasi aliran D3Q19 pada domain {nx_s}×{ny_s}×{nz_s} dengan {n_cores} core MPI...",
+                        f"Running Palabos 3D Lattice Boltzmann Permeability",
+                        f"Simulating D3Q19 flow across {nx_s}×{ny_s}×{nz_s} lattice on {n_cores} MPI ranks...",
                     ):
-                        _, out = eng.run_cmd(cmd, run_dir)
-                        (run_dir / "palabos_log.txt").write_text(out, encoding="utf-8")
-                        parsed_p = eng.parse_palabos_log(out, voxel_um=sub_vox_s)
-                        save_summary(sub_name, parsed_p)
+                        _, out_p = eng.run_cmd(cmd_p, run_dir_p)
+                        (run_dir_p / "palabos_log.txt").write_text(out_p, encoding="utf-8")
+                        parsed_p = eng.parse_palabos_log(out_p, voxel_um=sub_vox)
+                        (run_dir_p / "result.json").write_text(
+                            json.dumps(parsed_p, indent=2), encoding="utf-8"
+                        )
+                        eng.update_project_subsample_metrics(proj_dir, active_sub, parsed_p)
 
-                        pv_dir = sdir / "paraview"
-                        pv_dir.mkdir(exist_ok=True)
-                        copied = []
-                        for vti in tmp_dir.glob("*.vti"):
-                            dst = pv_dir / f"{sub_name}_{vti.name}"
-                            shutil.copy2(vti, dst)
-                            copied.append(dst.name)
+                        copied_vti = []
+                        for vf in tmp_p.glob("*.vti"):
+                            dst_v = d05 / f"{active_sub}_palabos_{vf.name}"
+                            shutil.copy2(vf, dst_v)
+                            copied_vti.append(dst_v.name)
 
-                    st.code(out[-2500:] if out else "Palabos selesai.")
                     trigger_completion_alarm(
-                        f"Simulasi Permeabilitas Palabos `{sub_name}` Selesai",
-                        f"Permeabilitas k = {parsed_p.get('k_mD')} mD ({parsed_p.get('k_LB_lu2')} lu²). "
-                        f"File ParaView disalin: {len(copied)} file.",
+                        f"Palabos Permeability Complete (`{active_sub}`)",
+                        f"Permeability k = {parsed_p.get('k_mD')} mD ({len(copied_vti)} velocity .vti file(s) copied to 05_paraview/).",
                     )
+                    st.rerun()
 
-            summ_p = load_summary(sub_name)
-            if summ_p.get("k_mD") is not None:
-                pm1, pm2, pm3 = st.columns(3)
-                pm1.metric("Permeabilitas Absolut (k)", f"{summ_p.get('k_mD')} mD")
-                pm2.metric("Permeabilitas (Darcy)", f"{summ_p.get('k_Darcy', round(summ_p['k_mD']/1000.0, 6))} D")
-                pm3.metric("Lattice Permeability", f"{summ_p.get('k_LB_lu2')} lu²")
+            perm_json_p = run_dir_p / "result.json"
+            if perm_json_p.exists():
+                pj = json.loads(perm_json_p.read_text(encoding="utf-8"))
+                p1, p2, p3 = st.columns(3)
+                p1.metric("Permeability (k)", f"{pj.get('k_mD')} mD")
+                p2.metric("Permeability (Darcy)", f"{pj.get('k_Darcy')} D")
+                p3.metric("Lattice k_LB", f"{pj.get('k_LB_lu2')} lu²")
 
+        if gates["completed"][3]:
+            st.success("All 3 Physics Solvers (3/3) completed! Step 4 (Pore Network) is unlocked.")
+            if st.button("Continue to Step 4: Pore Network Modeling →", type="secondary", use_container_width=True):
+                st.session_state["active_step"] = 4
+                st.rerun()
 
-# ===========================================================================
-# TAB 4: Pore Network Model (PNM) & ParaView .vtk Export
-# ===========================================================================
-with tab4:
-    st.subheader(f"4. Pore Network Modeling (PNM) & Ekspor VTK — `{sub_name}`")
-    sdir = get_sub_dir(sub_name)
-    mask_path = sdir / "pore_mask.npy"
+    # =======================================================================
+    # STEP 4: PORE NETWORK MODEL (PNM) & PARAVIEW .VTK EXPORT
+    # =======================================================================
+    elif cur_step == 4:
+        st.subheader(f"Step 4 — Pore Network Modeling & ParaView `.vtk` Export (`{active_sub}`)")
+        render_project_pore_variation_widget("step4", proj_dir, active_sub)
 
-    if not mask_path.exists():
-        st.info(f"Sub-sampel `{sub_name}` belum diekstrak. Silakan jalankan **Tab 1** terlebih dahulu.")
-    else:
-        render_pore_variation_widget("tab4_pnm", sub_name)
-        _, _, _, sub_vox_pnm, _ = get_sub_dimensions(sub_name)
+        mask_p = d01 / f"{active_sub}_pore_mask.npy"
+        sub_vox = float(sub_meta.get("voxel_um", voxel_um))
 
         if st.button(
-            f"🕸️ Ekstrak Pore Network Model & Export `.vtk` ParaView (`{sub_name}`)",
+            f"Extract 3D Pore Network Model & Export `.vtk` (`{active_sub}`)",
             type="primary",
             use_container_width=True,
         ):
             with circular_loading_popup(
-                f"Mengekstrak Pore Network Model — `{sub_name}`",
-                "Mengidentifikasi pore bodies, saluran throat, coordination number (Z), tortuositas, dan menulis PolyData .vtk...",
+                f"Extracting 3D Pore Network Model — `{active_sub}`",
+                "Computing pore bodies, throat radii, coordination numbers (Z), tortuosity, and writing Legacy VTK PolyData...",
             ):
-                pore_mask = np.load(mask_path)
-                pl = np.load(sdir / "pore_labels.npy") if (sdir / "pore_labels.npy").exists() else None
-                pe = np.load(sdir / "pore_edt.npy") if (sdir / "pore_edt.npy").exists() else None
-                pnm = eng.extract_pnm(pore_mask, voxel_um=sub_vox_pnm, pore_labels=pl, pore_edt=pe)
+                pmask = np.load(mask_p)
+                pl_p = d02 / f"{active_sub}_pore_labels.npy"
+                pe_p = d02 / f"{active_sub}_pore_edt.npy"
+                pl = np.load(pl_p) if pl_p.exists() else None
+                pe = np.load(pe_p) if pe_p.exists() else None
 
-                pv_dir = sdir / "paraview"
-                pv_dir.mkdir(exist_ok=True)
-                vtk_path = eng.write_pnm_vtk(
+                pnm = eng.extract_pnm(pmask, voxel_um=sub_vox, pore_labels=pl, pore_edt=pe)
+                vtk_out = eng.write_pnm_vtk(
                     pnm["pore_coords_um"],
                     pnm["pore_radii_um"],
                     pnm["pore_coord_num"],
                     pnm["throat_conns"],
                     pnm["throat_radii_um"],
-                    pv_dir / f"{sub_name}_pnm_network.vtk",
+                    d05 / f"{active_sub}_pnm_network.vtk",
                 )
 
-                fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.2), dpi=180)
-                style_dark_axes(fig, [ax1, ax2])
+                fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.0), dpi=170)
+                style_plot_axes(fig, [ax1, ax2])
+                c_bar1 = "#FACC15" if st.session_state["theme"] == "dark" else "#0F0F10"
+                c_bar2 = "#10B981" if st.session_state["theme"] == "dark" else "#047857"
                 if len(pnm["pore_coord_num"]):
                     ax1.hist(
                         pnm["pore_coord_num"],
                         bins=range(0, int(pnm["max_coord_num"]) + 2),
-                        color="#facc15",
-                        edgecolor="#0b0f19",
+                        color=c_bar1,
+                        edgecolor="white",
                         align="left",
                     )
-                ax1.set_title(f"Coordination Number ({sub_name})\nMean Z = {pnm['mean_coord_num']}")
+                ax1.set_title(f"Coordination Number ({active_sub})\nMean Z = {pnm['mean_coord_num']}")
                 ax1.set_xlabel("Coordination Number (Z)")
                 ax1.set_ylabel("Pore Count")
 
                 if len(pnm["throat_radii_um"]):
-                    ax2.hist(pnm["throat_radii_um"], bins=25, color="#10b981", edgecolor="#0b0f19")
-                ax2.set_title(
-                    f"Throat Radius Distribution ({sub_name})\nMean r_t = {pnm['mean_throat_radius_um']} µm"
-                )
+                    ax2.hist(pnm["throat_radii_um"], bins=25, color=c_bar2, edgecolor="white")
+                ax2.set_title(f"Throat Radius Distribution ({active_sub})\nMean r_t = {pnm['mean_throat_radius_um']} µm")
                 ax2.set_xlabel("Throat Radius (µm)")
                 ax2.set_ylabel("Throat Count")
                 fig.tight_layout()
-                fig.savefig(sdir / f"{sub_name}_poin5_pnm.png", dpi=180, facecolor=fig.get_facecolor())
+                fig.savefig(d04 / f"{active_sub}_pnm_plots.png", dpi=180, facecolor=fig.get_facecolor())
                 plt.close(fig)
 
-                save_summary(
-                    sub_name,
-                    {
-                        "pnm_n_pores": pnm["n_pores"],
-                        "pnm_n_throats": pnm["n_throats"],
-                        "pnm_mean_coord_num": pnm["mean_coord_num"],
-                        "pnm_mean_pore_radius_um": pnm["mean_pore_radius_um"],
-                        "pnm_mean_throat_radius_um": pnm["mean_throat_radius_um"],
-                        "pnm_tortuosity_est": pnm["tortuosity_est"],
-                    },
+                pnm_scalars = {
+                    "pnm_n_pores": pnm["n_pores"],
+                    "pnm_n_throats": pnm["n_throats"],
+                    "pnm_mean_coord_num": pnm["mean_coord_num"],
+                    "pnm_mean_pore_radius_um": pnm["mean_pore_radius_um"],
+                    "pnm_mean_throat_radius_um": pnm["mean_throat_radius_um"],
+                    "pnm_tortuosity_est": pnm["tortuosity_est"],
+                }
+                (d04 / f"{active_sub}_pnm.json").write_text(
+                    json.dumps(pnm_scalars, indent=2), encoding="utf-8"
                 )
+                eng.update_project_subsample_metrics(proj_dir, active_sub, pnm_scalars)
 
             trigger_completion_alarm(
-                f"Ekstraksi PNM `{sub_name}` Selesai",
+                f"Step 4 Complete — PNM Extracted (`{active_sub}`)",
                 f"Pores = {pnm['n_pores']}, Throats = {pnm['n_throats']}, Mean Z = {pnm['mean_coord_num']} | "
-                f"File VTK: `{vtk_path.name}`.",
+                f"Saved `{vtk_out.name}` in 05_paraview/. Step 5 is now unlocked!",
+            )
+            st.rerun()
+
+        pnm_json_p = d04 / f"{active_sub}_pnm.json"
+        if pnm_json_p.exists():
+            pnm_r = json.loads(pnm_json_p.read_text(encoding="utf-8"))
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Pore Bodies", pnm_r["pnm_n_pores"])
+            c2.metric("Pore Throats", pnm_r["pnm_n_throats"])
+            c3.metric("Mean Coordination (Z)", pnm_r["pnm_mean_coord_num"])
+            c4.metric("Geometric Tortuosity", pnm_r["pnm_tortuosity_est"])
+
+            pnm_img = d04 / f"{active_sub}_pnm_plots.png"
+            if pnm_img.exists():
+                st.image(str(pnm_img), use_container_width=True)
+
+            if st.button("Continue to Step 5: Summary & ParaView Exporter →", type="secondary", use_container_width=True):
+                st.session_state["active_step"] = 5
+                st.rerun()
+
+    # =======================================================================
+    # STEP 5: CONSOLIDATED SUMMARY & PARAVIEW .VTI CONVERTER
+    # =======================================================================
+    elif cur_step == 5:
+        if not proj_meta.get("step5_visited"):
+            proj_meta["step5_visited"] = True
+            eng.save_project(proj_dir, proj_meta)
+
+        st.subheader(f"Step 5 — Multi-Sample Summary & ParaView Hub (`{proj_meta['project_name']}`)")
+
+        rows = list(proj_meta.get("subsamples", {}).values())
+        if rows:
+            df = pd.DataFrame(rows)
+            pref = [
+                "sub_name",
+                "parent_sample",
+                "variation_type",
+                "nx",
+                "ny",
+                "nz",
+                "nphase",
+                "voxel_um",
+                "porosity_binary_pct",
+                "porosity_total_pct",
+                "porosity_eff_pct",
+                "porosity_delta_pct",
+                "psd_mean_um",
+                "gsd_mean_um",
+                "sigma_eff_S_m",
+                "formation_factor_F",
+                "cementation_m",
+                "K_GPa",
+                "G_GPa",
+                "E_GPa",
+                "nu",
+                "Vp_m_s",
+                "Vs_m_s",
+                "k_mD",
+                "pnm_n_pores",
+                "pnm_n_throats",
+                "pnm_mean_coord_num",
+                "pnm_tortuosity_est",
+            ]
+            cols_ord = [c for c in pref if c in df.columns] + [c for c in df.columns if c not in pref]
+            df = df[cols_ord]
+            st.dataframe(df, use_container_width=True)
+
+            csv_path = d05 / "project_summary.csv"
+            df.to_csv(csv_path, index=False)
+            st.download_button(
+                "📥 Download Project Summary Table (CSV)",
+                data=df.to_csv(index=False).encode("utf-8"),
+                file_name=f"{proj_meta['slug']}_DRP_Summary.csv",
+                mime="text/csv",
+                type="primary",
             )
 
-        summ_pnm = load_summary(sub_name)
-        if "pnm_n_pores" in summ_pnm:
-            c1, c2, c3, c4 = st.columns(4)
-            c1.metric("Jumlah Pori (Bodies)", summ_pnm["pnm_n_pores"])
-            c2.metric("Jumlah Saluran (Throats)", summ_pnm["pnm_n_throats"])
-            c3.metric("Mean Coordination (Z)", summ_pnm["pnm_mean_coord_num"])
-            c4.metric("Tortuositas Geometrik", summ_pnm["pnm_tortuosity_est"])
-
-            img_p = sdir / f"{sub_name}_poin5_pnm.png"
-            if img_p.exists():
-                st.image(str(img_p), use_container_width=True)
+        st.divider()
+        st.markdown("#### Ready-to-Open ParaView Files (`05_paraview/`)")
+        pv_files = sorted([f for f in d05.iterdir() if f.is_file()], key=eng.natural_sort_key)
+        if pv_files:
             st.markdown(
-                '<div class="drp-infobox">'
-                "<b>Tips Visualisasi 3D PNM di ParaView:</b> Buka file <code>*_pnm_network.vtk</code> → klik <b>Apply</b> → "
-                "tambahkan filter <b>Glyph</b> (Glyph Type: <i>Sphere</i>, Scale Array: <code>pore_radius_um</code>) untuk bola pori, "
-                "dan tambahkan filter <b>Tube</b> (Vary Radius: <i>By Scalar</i>, Scalars: <code>throat_radius_um</code>) untuk leher pori."
-                "</div>",
+                f'<div class="el-card-subtle">Folder Path: <code>{d05}</code><br>'
+                + " &nbsp;•&nbsp; ".join(f"<code>{f.name}</code>" for f in pv_files)
+                + "</div>",
                 unsafe_allow_html=True,
             )
 
+        st.divider()
+        st.markdown("#### Standalone Matrix → ParaView `.vti` Converter (Cubic & Non-Cubic)")
+        def_nx = int(sub_meta.get("nx", 100))
+        def_ny = int(sub_meta.get("ny", 100))
+        def_nz = int(sub_meta.get("nz", 100))
+        conv_src = st.text_input("Source File (`.npy`, 1-col Fortran `.txt`, or 4-col `i j k phase` `.txt`)", value=str(d01 / f"Data_{active_sub}.txt"))
+        cc1, cc2, cc3, cc4, cc5 = st.columns(5)
+        cnx = int(cc1.number_input("nx", 4, 2048, def_nx))
+        cny = int(cc2.number_input("ny", 4, 2048, def_ny))
+        cnz = int(cc3.number_input("nz", 4, 2048, def_nz))
+        cdx = float(cc4.number_input("Voxel (µm)", 0.05, 200.0, float(sub_meta.get("voxel_um", voxel_um))))
+        cout = cc5.text_input("Output `.vti` Filename", value=f"{active_sub}_custom.vti")
 
-# ===========================================================================
-# TAB 5: Multi-Sample & Variation Summary + Universal ParaView .vti Converter
-# ===========================================================================
-with tab5:
-    st.subheader("5. Rekap Perbandingan Multi-Sampel & Variasi Struktur Pori")
-    rows: list[dict[str, Any]] = []
-    for p in sorted(work_root.iterdir(), key=eng.natural_sort_key):
-        if p.is_dir() and (p / "summary.json").exists():
-            try:
-                rows.append(json.loads((p / "summary.json").read_text(encoding="utf-8")))
-            except Exception:
-                pass
-
-    if rows:
-        df = pd.DataFrame(rows)
-        preferred_cols = [
-            "sub_name",
-            "parent_sample",
-            "variation_type",
-            "nx",
-            "ny",
-            "nz",
-            "nphase",
-            "voxel_um",
-            "porosity_binary_pct",
-            "porosity_total_pct",
-            "porosity_eff_pct",
-            "porosity_delta_pct",
-            "psd_mean_um",
-            "gsd_mean_um",
-            "sigma_eff_S_m",
-            "formation_factor_F",
-            "cementation_m",
-            "K_GPa",
-            "G_GPa",
-            "E_GPa",
-            "nu",
-            "Vp_m_s",
-            "Vs_m_s",
-            "k_mD",
-            "pnm_n_pores",
-            "pnm_n_throats",
-            "pnm_mean_coord_num",
-            "pnm_tortuosity_est",
-        ]
-        ordered = [c for c in preferred_cols if c in df.columns] + [
-            c for c in df.columns if c not in preferred_cols
-        ]
-        df = df[ordered]
-        st.dataframe(df, use_container_width=True)
-
-        csv_bytes = df.to_csv(index=False).encode("utf-8")
-        st.download_button(
-            "📥 Download Tabel Rekap Multi-Sampel & Variasi (CSV)",
-            data=csv_bytes,
-            file_name="Rekap_Geotom_DRP_Studio_v2.csv",
-            mime="text/csv",
-            type="primary",
-        )
-    else:
-        st.info("Belum ada data sub-sampel yang tersimpan di folder workspace.")
-
-    st.divider()
-    st.subheader("📦 Converter Mandiri ke Format ParaView (`.vti`) — Mendukung Kubus & Non-Kubus")
-    st.caption(
-        "Konversi file `.npy`, `Data*.txt` (1-kolom Fortran F-order), maupun `*_4col_ijk.txt` (`i j k phase`) "
-        "menjadi VTK XML ImageData (`.vti`) siap render 3D di ParaView."
-    )
-
-    conv_src = st.text_input(
-        "Path File Sumber (.npy atau .txt)",
-        value=str(get_sub_dir(sub_name) / f"Data_{sub_name}.txt"),
-    )
-    cc1, cc2, cc3, cc4, cc5 = st.columns(5)
-    conv_nx = int(cc1.number_input("nx", min_value=4, max_value=2000, value=int(active_nx)))
-    conv_ny = int(cc2.number_input("ny", min_value=4, max_value=2000, value=int(active_ny)))
-    conv_nz = int(cc3.number_input("nz", min_value=4, max_value=2000, value=int(active_nz)))
-    conv_dx = float(
-        cc4.number_input("Voxel Spacing (µm)", min_value=0.05, max_value=200.0, value=float(active_vox))
-    )
-    conv_out = cc5.text_input("Nama File Output (.vti)", value=f"{sub_name}_converted.vti")
-
-    if st.button("🔄 Convert ke ParaView (.vti)", type="primary", use_container_width=True):
-        src_p = Path(conv_src)
-        if not src_p.exists():
-            st.error(f"File tidak ditemukan: `{src_p}`")
-        else:
-            try:
-                with circular_loading_popup(
-                    "Mengonversi Matriks 3D ke ParaView (.vti)",
-                    f"Membaca `{src_p.name}` ({conv_nx}×{conv_ny}×{conv_nz}) dan menulis binary XML ImageData...",
-                ):
-                    vol = eng.load_txt_or_npy_volume(src_p, nx=conv_nx, ny=conv_ny, nz=conv_nz)
-                    out_vti = src_p.parent / conv_out
-                    eng.write_vti(vol, out_vti, voxel_um=conv_dx, array_name="rock_phase")
-                trigger_completion_alarm(
-                    "Konversi ParaView (.vti) Selesai",
-                    f"File `{out_vti}` ({vol.shape[2]}×{vol.shape[1]}×{vol.shape[0]}) siap dibuka di ParaView.",
-                )
-            except Exception as exc:
-                st.error(f"Gagal mengonversi file: {exc}")
+        if st.button("Convert to ParaView `.vti`", type="primary", use_container_width=True):
+            sp = Path(eng.windows_to_wsl_path(conv_src))
+            if not sp.exists():
+                st.error(f"Source file not found: `{sp}`")
+            else:
+                try:
+                    with circular_loading_popup(
+                        "Converting 3D Matrix to ParaView (.vti)",
+                        f"Encoding `{sp.name}` ({cnx}×{cny}×{cnz}) into `05_paraview/{cout}`...",
+                    ):
+                        vol = eng.load_txt_or_npy_volume(sp, nx=cnx, ny=cny, nz=cnz)
+                        out_vti = d05 / cout
+                        eng.write_vti(vol, out_vti, voxel_um=cdx, array_name="rock_phase")
+                    trigger_completion_alarm(
+                        "ParaView `.vti` Export Complete",
+                        f"Saved `{out_vti}` ({vol.shape[2]}×{vol.shape[1]}×{vol.shape[0]}).",
+                    )
+                except Exception as exc:
+                    st.error(f"Conversion error: {exc}")
 
 
 # ---------------------------------------------------------------------------
-# Render Active Completion Alarm & Web Audio Loop in Top Slot
+# Render Active Completion Alarm & Web Audio Continuous Beep-Beep Loop
 # ---------------------------------------------------------------------------
 render_alarm_banner(alarm_banner_slot)

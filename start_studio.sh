@@ -9,8 +9,8 @@ if [ ! -d ".venv" ]; then
   .venv/bin/pip install --upgrade pip
 fi
 
-echo "[1/2] Ensuring v2.0 dependencies are installed..."
+echo "[1/2] Ensuring v3.0 dependencies are installed..."
 .venv/bin/pip install -q -r requirements.txt
 
-echo "[2/2] Launching Geotom DRP Localhost Studio v2.0 at http://localhost:8501 ..."
+echo "[2/2] Launching Geotom DRP Localhost Studio v3.0 at http://localhost:8501 ..."
 exec .venv/bin/streamlit run app.py --server.port 8501 --server.address 0.0.0.0

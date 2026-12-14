@@ -1,7 +1,11 @@
 """
-Core Digital Rock Physics (DRP) Engine for Geotom DRP Localhost Studio v2.0 (Universal Edition).
+Core Digital Rock Physics (DRP) Engine for Geotom DRP Localhost Studio v3.0.
+ElevenLabs-Inspired Project-First Architecture + Full Universal DRP Compute Engine.
 
 Supports:
+- Project-First Auto-Directory Manager (`01_subvolumes`, `02_material`, `03_physics/{resistivity,elasticity,permeability}`,
+  `04_pnm`, `05_paraview`, `project.json`) & strict 5-step gate verification
+- WSL2 -> Native Windows Folder Picker (`powershell.exe` WinForms FolderBrowserDialog) + `wslpath` converter & fallbacks
 - Universal 3D Input:
   * BMP / TIFF / PNG 2D Image Sequence folders & multi-page 3D TIFF stacks (zero-RAM header scan + lazy Z/XY crop)
   * Memory-mapped 3D .raw volumes (cubic & non-cubic nx x ny x nz, uint8 / uint16 / float32)
@@ -19,6 +23,7 @@ Supports:
 from __future__ import annotations
 
 import base64
+from datetime import datetime, timezone
 import json
 import os
 import re
@@ -38,6 +43,16 @@ except Exception:  # pragma: no cover - fallback provided below
 
 
 IMAGE_EXTENSIONS = {".bmp", ".tif", ".tiff", ".png"}
+
+PROJECT_SUBDIRS = (
+    "01_subvolumes",
+    "02_material",
+    "03_physics/resistivity",
+    "03_physics/elasticity",
+    "03_physics/permeability",
+    "04_pnm",
+    "05_paraview",
+)
 
 GARBOCZI_PRESETS: dict[str, dict[str, Any]] = {
     "Pure Quartz Sandstone (K=37, G=44 GPa)": {
@@ -85,6 +100,544 @@ GARBOCZI_PRESETS: dict[str, dict[str, Any]] = {
 
 
 # ---------------------------------------------------------------------------
+# 0. WSL2 <-> Windows Path Conversion, Native Folder Picker & Project Manager
+# ---------------------------------------------------------------------------
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def windows_to_wsl_path(raw_path: str) -> str:
+    """
+    Converts a Windows path (e.g. `D:\\Geotom\\UAS_Kirby` or `\\\\wsl.localhost\\Ubuntu\\home\\...`)
+    to a clean WSL2 POSIX path (`/mnt/d/Geotom/UAS_Kirby`), while leaving POSIX paths intact.
+    """
+    s = (raw_path or "").strip().strip('"').strip("'")
+    if not s:
+        return ""
+    if s.startswith("/"):
+        return s
+
+    # Try native `wslpath -u` first when running inside WSL2
+    if shutil.which("wslpath"):
+        try:
+            proc = subprocess.run(
+                ["wslpath", "-u", s],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=3,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                return proc.stdout.strip()
+        except Exception:
+            pass
+
+    # Pure-Python fallback for drive letters `C:\...` or `D:/...`
+    m_drive = re.match(r"^([A-Za-z]):[\\/](.*)$", s)
+    if m_drive:
+        drive = m_drive.group(1).lower()
+        rest = m_drive.group(2).replace("\\", "/")
+        return f"/mnt/{drive}/{rest}".rstrip("/")
+
+    # Pure-Python fallback for UNC WSL paths `\\wsl.localhost\Distro\...` or `\\wsl$\Distro\...`
+    m_wsl = re.match(r"^\\\\(?:wsl\.localhost|wsl\$)\\[^\\]+\\(.*)$", s, flags=re.IGNORECASE)
+    if m_wsl:
+        rest = m_wsl.group(1).replace("\\", "/")
+        return f"/{rest}".rstrip("/")
+
+    return s.replace("\\", "/")
+
+
+def wsl_to_windows_path(wsl_path: str) -> str:
+    """Converts a WSL2 `/mnt/<drive>/...` path to `D:\\...` for seeding Windows dialogs."""
+    s = (wsl_path or "").strip()
+    m = re.match(r"^/mnt/([a-zA-Z])(?:/(.*))?$", s)
+    if m:
+        drv = m.group(1).upper()
+        rest = (m.group(2) or "").replace("/", "\\")
+        return f"{drv}:\\{rest}"
+    if shutil.which("wslpath") and s.startswith("/"):
+        try:
+            proc = subprocess.run(
+                ["wslpath", "-w", s],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=3,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                return proc.stdout.strip()
+        except Exception:
+            pass
+    return ""
+
+
+def find_powershell_exe() -> str | None:
+    """Finds `powershell.exe` in PATH or standard Windows mount locations inside WSL2."""
+    found = shutil.which("powershell.exe")
+    if found:
+        return found
+    candidates = [
+        "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe",
+        "/mnt/c/WINDOWS/System32/WindowsPowerShell/v1.0/powershell.exe",
+    ]
+    for c in candidates:
+        if Path(c).exists():
+            return c
+    return None
+
+
+def pick_folder_windows_dialog(initial_dir: str = "") -> tuple[str | None, str | None]:
+    """
+    Opens a native Windows FolderBrowserDialog from WSL2 via `powershell.exe -NoProfile -STA`
+    and returns `(selected_wsl_path, error_message)`.
+    """
+    ps_exe = find_powershell_exe()
+    if not ps_exe:
+        return None, "powershell.exe tidak ditemukan di environment ini. Gunakan input teks atau dropdown folder."
+
+    win_seed = wsl_to_windows_path(initial_dir) if initial_dir else ""
+    seed_escaped = win_seed.replace("'", "''")
+    ps_script = (
+        "Add-Type -AssemblyName System.Windows.Forms; "
+        "[System.Windows.Forms.Application]::EnableVisualStyles(); "
+        "$f = New-Object System.Windows.Forms.Form -Property @{TopMost=$true; Width=1; Height=1; ShowInTaskbar=$false; Opacity=0}; "
+        "$f.Show(); $f.Activate(); "
+        "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+        "$d.Description = 'Geotom DRP Studio v3.0 — Pilih Folder Data Batuan (.raw atau BMP/TIFF Sequence)'; "
+        "$d.ShowNewFolderButton = $false; "
+        + (f"if (Test-Path '{seed_escaped}') {{ $d.SelectedPath = '{seed_escaped}' }}; " if seed_escaped else "")
+        + "$res = $d.ShowDialog($f); "
+        "$f.Close(); $f.Dispose(); "
+        "if ($res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.SelectedPath }"
+    )
+    try:
+        proc = subprocess.run(
+            [ps_exe, "-NoProfile", "-STA", "-Command", ps_script],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            errors="replace",
+            timeout=180,
+        )
+    except subprocess.TimeoutExpired:
+        return None, "Dialog pemilihan folder habis waktu (timeout)."
+    except Exception as exc:
+        return None, f"Gagal membuka dialog Windows: {exc}"
+
+    chosen = (proc.stdout or "").strip().splitlines()
+    if not chosen:
+        return None, None  # User clicked Cancel
+    win_selected = chosen[-1].strip()
+    if not win_selected:
+        return None, None
+    return windows_to_wsl_path(win_selected), None
+
+
+def list_candidate_data_folders(search_roots: list[str | Path] | None = None) -> list[str]:
+    """Scans common parent folders (e.g. /mnt/d/Geotom) up to depth 2 for rock dataset directories."""
+    if search_roots is None:
+        search_roots = ["/mnt/d/Geotom", str(Path.home())]
+    candidates: list[str] = []
+    seen: set[str] = set()
+
+    for root_in in search_roots:
+        rp = Path(root_in)
+        if not rp.exists() or not rp.is_dir():
+            continue
+        dirs_to_check = [rp]
+        try:
+            for child in sorted(rp.iterdir(), key=natural_sort_key):
+                if child.is_dir() and not child.name.startswith(".") and child.name not in ("workspace", "projects", ".venv"):
+                    dirs_to_check.append(child)
+        except Exception:
+            continue
+
+        for d in dirs_to_check:
+            ds = str(d)
+            if ds in seen:
+                continue
+            try:
+                has_rock = any(
+                    f.is_file() and (f.suffix.lower() == ".raw" or f.suffix.lower() in IMAGE_EXTENSIONS)
+                    for _, f in zip(range(40), d.iterdir())
+                )
+                if has_rock:
+                    seen.add(ds)
+                    candidates.append(ds)
+            except Exception:
+                continue
+    return candidates
+
+
+def auto_detect_rock_folder(folder_path: str | Path, prefix_filter: str = "") -> dict[str, Any]:
+    """
+    Universal folder auto-detector for the `+ New Project` wizard.
+    Automatically detects whether `folder_path` contains 3D `.raw` volumes,
+    2D BMP/TIFF/PNG slice sequences, or both, and extracts original `(Nx, Ny, Nz)` dimensions.
+    """
+    norm_str = windows_to_wsl_path(str(folder_path))
+    if not norm_str:
+        return {"valid": False, "error": "Path folder masih kosong."}
+    folder = Path(norm_str)
+    if not folder.exists() or not folder.is_dir():
+        return {"valid": False, "error": f"Folder tidak ditemukan: {folder}"}
+
+    raw_scan = scan_raw_folder(folder)
+    seq_scan = scan_image_sequence_folder(folder, prefix_filter=prefix_filter)
+
+    has_raw = bool(raw_scan.get("valid"))
+    has_seq = bool(seq_scan.get("valid"))
+
+    if not has_raw and not has_seq:
+        return {
+            "valid": False,
+            "folder": str(folder),
+            "error": "Tidak ditemukan file volume `.raw` maupun rangkaian gambar (`.bmp`/`.tif`/`.tiff`/`.png`) di folder ini.",
+        }
+
+    detected_kind = "both" if (has_raw and has_seq) else ("raw" if has_raw else "image_sequence")
+    return {
+        "valid": True,
+        "folder": str(folder),
+        "detected_kind": detected_kind,
+        "has_raw": has_raw,
+        "has_seq": has_seq,
+        "raw_scan": raw_scan,
+        "seq_scan": seq_scan,
+    }
+
+
+def slugify_project_name(name: str) -> str:
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", name.strip()).strip("_")
+    return slug or f"project_{int(datetime.now().timestamp())}"
+
+
+def ensure_project_directories(project_dir: str | Path) -> dict[str, Path]:
+    """Creates the complete v3.0 project workspace folder hierarchy automatically."""
+    pdir = Path(project_dir)
+    pdir.mkdir(parents=True, exist_ok=True)
+    paths: dict[str, Path] = {"root": pdir}
+    for rel in PROJECT_SUBDIRS:
+        sub_p = pdir / rel
+        sub_p.mkdir(parents=True, exist_ok=True)
+        paths[rel] = sub_p
+    return paths
+
+
+def create_project(
+    projects_root: str | Path,
+    project_name: str,
+    data_folder: str | Path,
+    input_type: str,
+    orig_dims: tuple[int, int, int],
+    voxel_um: float = 2.25,
+    pore_is_zero: bool = True,
+    primary_file: str = "",
+    secondary_file: str = "",
+    raw_dtype: str = "uint8",
+    seq_prefix: str = "",
+    seq_role: str = "Grayscale CT → Segmentasi Otsu / Threshold",
+    raw_single_role: str = "Pre-Segmented Binary (.raw)",
+) -> dict[str, Any]:
+    """Initializes a new v3.0 DRP project directory tree and writes `project.json`."""
+    root = Path(projects_root)
+    root.mkdir(parents=True, exist_ok=True)
+
+    base_slug = slugify_project_name(project_name)
+    slug = base_slug
+    counter = 2
+    while (root / slug / "project.json").exists():
+        slug = f"{base_slug}_{counter}"
+        counter += 1
+
+    pdir = root / slug
+    ensure_project_directories(pdir)
+
+    now = _utc_now_iso()
+    meta: dict[str, Any] = {
+        "schema_version": "3.0",
+        "slug": slug,
+        "project_name": project_name.strip() or slug,
+        "project_dir": str(pdir),
+        "created_at": now,
+        "updated_at": now,
+        "pinned": False,
+        "data_folder": windows_to_wsl_path(str(data_folder)),
+        "input_type": input_type,  # "image_sequence" or "raw"
+        "orig_dims": [int(orig_dims[0]), int(orig_dims[1]), int(orig_dims[2])],
+        "voxel_um": float(voxel_um),
+        "pore_is_zero": bool(pore_is_zero),
+        "primary_file": primary_file,
+        "secondary_file": secondary_file,
+        "raw_dtype": raw_dtype,
+        "seq_prefix": seq_prefix,
+        "seq_role": seq_role,
+        "raw_single_role": raw_single_role,
+        "active_sub": "Sub_01",
+        "subsamples": {},
+        "step5_visited": False,
+    }
+    save_project(pdir, meta)
+    return meta
+
+
+def load_project(project_dir: str | Path) -> dict[str, Any]:
+    pdir = Path(project_dir)
+    ensure_project_directories(pdir)
+    pjson = pdir / "project.json"
+    if not pjson.exists():
+        raise FileNotFoundError(f"project.json tidak ditemukan di {pdir}")
+    meta = json.loads(pjson.read_text(encoding="utf-8"))
+    meta["project_dir"] = str(pdir)
+    return meta
+
+
+def save_project(project_dir: str | Path, meta: dict[str, Any]) -> dict[str, Any]:
+    pdir = Path(project_dir)
+    ensure_project_directories(pdir)
+    meta["project_dir"] = str(pdir)
+    meta["updated_at"] = _utc_now_iso()
+    (pdir / "project.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return meta
+
+
+def verify_project_gates(project_dir: str | Path, sub_name: str | None = None) -> dict[str, Any]:
+    """
+    Strictly verifies 5-step completion against BOTH `project.json` and physical output files:
+      - Step 1: `01_subvolumes/<sub_name>_pore_mask.npy` + `01_subvolumes/Data_<sub_name>.txt`
+      - Step 2: Step 1 + `02_material/<sub_name>_material.json` + PSD/GSD CSVs
+      - Step 3: Step 2 + ALL THREE physics solvers completed:
+          * Resistivity (`03_physics/resistivity/<sub_name>/a.output.dat` & `result.json`)
+          * Garboczi Elasticity (`03_physics/elasticity/<sub_name>/elas_output.out` & `result.json`)
+          * Palabos Permeability (`03_physics/permeability/<sub_name>/palabos_log.txt` & `result.json`)
+      - Step 4: Step 3 + `04_pnm/<sub_name>_pnm.json` + `05_paraview/<sub_name>_pnm_network.vtk`
+      - Step 5: Unlocked once Step 4 is complete; marked completed once summary/VTI exported or visited.
+    """
+    pdir = Path(project_dir)
+    try:
+        meta = load_project(pdir)
+    except Exception:
+        meta = {}
+
+    sub = sub_name or meta.get("active_sub") or "Sub_01"
+
+    d01 = pdir / "01_subvolumes"
+    d02 = pdir / "02_material"
+    d03_res = pdir / "03_physics" / "resistivity" / sub
+    d03_elas = pdir / "03_physics" / "elasticity" / sub
+    d03_perm = pdir / "03_physics" / "permeability" / sub
+    d04 = pdir / "04_pnm"
+    d05 = pdir / "05_paraview"
+
+    step1_done = (d01 / f"{sub}_pore_mask.npy").exists() and (d01 / f"Data_{sub}.txt").exists()
+    step2_done = (
+        step1_done
+        and (d02 / f"{sub}_material.json").exists()
+        and (d02 / f"{sub}_psd.csv").exists()
+        and (d02 / f"{sub}_gsd.csv").exists()
+    )
+
+    res_done = (d03_res / "a.output.dat").exists() and (d03_res / "result.json").exists()
+    elas_done = (d03_elas / "elas_output.out").exists() and (d03_elas / "result.json").exists()
+    perm_done = (d03_perm / "palabos_log.txt").exists() and (d03_perm / "result.json").exists()
+    step3_done = step2_done and res_done and elas_done and perm_done
+
+    step4_done = (
+        step3_done
+        and (d04 / f"{sub}_pnm.json").exists()
+        and (d05 / f"{sub}_pnm_network.vtk").exists()
+    )
+    step5_done = step4_done and (
+        bool(meta.get("step5_visited")) or (d05 / "project_summary.csv").exists()
+    )
+
+    unlocked = {
+        1: True,
+        2: step1_done,
+        3: step2_done,
+        4: step3_done,
+        5: step4_done,
+    }
+    completed = {
+        1: step1_done,
+        2: step2_done,
+        3: step3_done,
+        4: step4_done,
+        5: step5_done,
+    }
+    max_unlocked = max(k for k, v in unlocked.items() if v)
+    n_completed = sum(1 for v in completed.values() if v)
+
+    if n_completed == 5:
+        progress_label = "5/5 Completed"
+    elif n_completed == 0:
+        progress_label = "Step 1/5 • Ready to Slice"
+    else:
+        progress_label = f"Step {min(5, n_completed + 1)}/5 ({n_completed}/5 Done)"
+
+    return {
+        "sub_name": sub,
+        "unlocked": unlocked,
+        "completed": completed,
+        "solvers": {
+            "resistivity": res_done,
+            "elasticity": elas_done,
+            "permeability": perm_done,
+            "done_count": int(res_done) + int(elas_done) + int(perm_done),
+        },
+        "max_unlocked": max_unlocked,
+        "completed_count": n_completed,
+        "progress_label": progress_label,
+    }
+
+
+def list_projects(projects_root: str | Path) -> list[dict[str, Any]]:
+    """Lists all v3.0 projects under `projects_root` enriched with live gate status."""
+    root = Path(projects_root)
+    if not root.exists():
+        return []
+    items: list[dict[str, Any]] = []
+    for child in root.iterdir():
+        if child.is_dir() and (child / "project.json").exists():
+            try:
+                meta = load_project(child)
+                gates = verify_project_gates(child, meta.get("active_sub"))
+                meta["_gates"] = gates
+                items.append(meta)
+            except Exception:
+                continue
+    # Sort: pinned first, then most recently updated descending
+    items.sort(
+        key=lambda m: (
+            0 if m.get("pinned") else 1,
+            m.get("updated_at", ""),
+        ),
+        reverse=False,
+    )
+    # Reverse updated_at within pinned groups
+    pinned = sorted([m for m in items if m.get("pinned")], key=lambda x: x.get("updated_at", ""), reverse=True)
+    unpinned = sorted([m for m in items if not m.get("pinned")], key=lambda x: x.get("updated_at", ""), reverse=True)
+    return pinned + unpinned
+
+
+def save_project_subvolume(
+    project_dir: str | Path,
+    sub_name: str,
+    pore_mask: np.ndarray,
+    voxel_um: float,
+    gray_sub: np.ndarray | None = None,
+    phase_zyx: np.ndarray | None = None,
+    nphase: int = 2,
+    extra_summary: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """
+    Saves sub-sample data directly into the v3.0 project auto-directory structure:
+      - `01_subvolumes/<sub_name>_pore_mask.npy`
+      - `01_subvolumes/<sub_name>_phase_vol.npy`
+      - `01_subvolumes/Data_<sub_name>.txt` (Fortran 1-col F-order)
+      - `01_subvolumes/<sub_name>_palabos.dat`
+      - `05_paraview/<sub_name>_pore_mask.vti` (+ `_grayscale.vti`, `_m3phase.vti`)
+    and updates `project.json`.
+    """
+    pdir = Path(project_dir)
+    dirs = ensure_project_directories(pdir)
+    d01 = dirs["01_subvolumes"]
+    d05 = dirs["05_paraview"]
+
+    nz, ny, nx = pore_mask.shape
+    phi_pct = round(float(pore_mask.mean()) * 100.0, 3)
+
+    np.save(d01 / f"{sub_name}_pore_mask.npy", pore_mask.astype(bool))
+
+    if phase_zyx is None:
+        phase_zyx = np.where(pore_mask, 2, 1).astype(np.uint8)
+        nphase = 2
+    np.save(d01 / f"{sub_name}_phase_vol.npy", phase_zyx.astype(np.uint8))
+
+    export_m3phase_txt(phase_zyx, d01 / f"Data_{sub_name}.txt", fmt="1col_fortran")
+    write_palabos_dat(pore_mask, d01 / f"{sub_name}_palabos.dat")
+    write_vti(
+        pore_mask.astype(np.uint8),
+        d05 / f"{sub_name}_pore_mask.vti",
+        voxel_um=voxel_um,
+        array_name="pore_mask",
+    )
+    if nphase >= 3:
+        write_vti(
+            phase_zyx.astype(np.uint8),
+            d05 / f"{sub_name}_m3phase.vti",
+            voxel_um=voxel_um,
+            array_name="m3phase_id",
+        )
+    if gray_sub is not None:
+        np.save(d01 / f"{sub_name}_gray.npy", gray_sub)
+        write_vti(
+            gray_sub,
+            d05 / f"{sub_name}_grayscale.vti",
+            voxel_um=voxel_um,
+            array_name="grayscale",
+        )
+
+    meta = load_project(pdir)
+    sub_dict = meta.setdefault("subsamples", {}).get(sub_name, {})
+    sub_dict.update({
+        "sub_name": sub_name,
+        "nx": int(nx),
+        "ny": int(ny),
+        "nz": int(nz),
+        "voxel_um": float(voxel_um),
+        "nphase": int(nphase),
+        "porosity_binary_pct": phi_pct,
+    })
+    if extra_summary:
+        sub_dict.update(extra_summary)
+    meta["subsamples"][sub_name] = sub_dict
+    meta["active_sub"] = sub_name
+    save_project(pdir, meta)
+    return sub_dict
+
+
+def update_project_subsample_metrics(
+    project_dir: str | Path,
+    sub_name: str,
+    updates: dict[str, Any],
+) -> dict[str, Any]:
+    """Merges computed material, physics, or PNM metrics into `project.json['subsamples'][sub_name]`."""
+    meta = load_project(project_dir)
+    sub_dict = meta.setdefault("subsamples", {}).get(sub_name, {"sub_name": sub_name})
+    sub_dict.update(updates)
+    meta["subsamples"][sub_name] = sub_dict
+    save_project(project_dir, meta)
+    return sub_dict
+
+
+def load_studio_settings(settings_path: str | Path) -> dict[str, Any]:
+    sp = Path(settings_path)
+    defaults = {
+        "projects_root": str(sp.parent / "projects"),
+        "amodel_tpl": "/mnt/d/Geotom/electricity/amodel.f",
+        "elas_tpl": "/mnt/d/Geotom/elasticity/elas3d_mpi.f",
+        "palabos_bin": str(Path.home() / "palabos/examples/tutorial/permeability/permeability"),
+        "n_cores": 4,
+    }
+    if sp.exists():
+        try:
+            saved = json.loads(sp.read_text(encoding="utf-8"))
+            defaults.update(saved)
+        except Exception:
+            pass
+    return defaults
+
+
+def save_studio_settings(settings_path: str | Path, settings: dict[str, Any]) -> None:
+    sp = Path(settings_path)
+    sp.parent.mkdir(parents=True, exist_ok=True)
+    sp.write_text(json.dumps(settings, indent=2), encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
 # 1. Universal Folder Scanners & Lazy Volume Slicing
 # ---------------------------------------------------------------------------
 
@@ -106,7 +659,6 @@ def _pil_to_uint8_2d(img: Image.Image) -> np.ndarray:
     if arr.dtype == np.uint8:
         return arr
     if arr.dtype == np.uint16:
-        # Preserve dynamic range cleanly for 12-bit or 16-bit CT TIFFs
         amax = int(arr.max())
         if amax <= 255:
             return arr.astype(np.uint8)
@@ -129,7 +681,7 @@ def scan_image_sequence_folder(folder_path: str | Path, prefix_filter: str = "")
     Reads ONLY the first image header (and 1 sample frame for intensity inspection)
     without loading the full 3D stack into RAM.
     """
-    folder = Path(folder_path)
+    folder = Path(windows_to_wsl_path(str(folder_path)))
     if not folder.exists() or not folder.is_dir():
         return {"valid": False, "error": f"Folder tidak ditemukan: {folder}"}
 
@@ -161,7 +713,6 @@ def scan_image_sequence_folder(folder_path: str | Path, prefix_filter: str = "")
     nz_orig = n_frames if is_multipage else len(files)
     total_bytes = sum(p.stat().st_size for p in files)
 
-    # Inspect a single middle slice to detect whether images are already binary / 3-phase
     sample_unique: list[int] = []
     try:
         if is_multipage:
@@ -201,7 +752,7 @@ def scan_image_sequence_folder(folder_path: str | Path, prefix_filter: str = "")
 
 def scan_raw_folder(folder_path: str | Path) -> dict[str, Any]:
     """Scans a folder for 3D .raw volume files and infers possible cubic dimensions from byte size."""
-    folder = Path(folder_path)
+    folder = Path(windows_to_wsl_path(str(folder_path)))
     if not folder.exists() or not folder.is_dir():
         return {"valid": False, "error": f"Folder tidak ditemukan: {folder}", "files": []}
 
@@ -337,7 +888,6 @@ def compute_volume_telemetry(
 
     orig_ram_mb = (orig_voxels * bytes_per_voxel) / (1024.0 * 1024.0)
     sub_ram_mb = (sub_voxels * 1) / (1024.0 * 1024.0)
-    # Approximate FEM/MPI working memory (~160 bytes/voxel for double precision stiffness/displacement vectors)
     solver_est_mb = (sub_voxels * 160.0) / (1024.0 * 1024.0)
 
     return {
@@ -384,16 +934,13 @@ def compute_multi_otsu_thresholds(gray: np.ndarray, classes: int = 3) -> list[in
     """Computes Multi-Otsu thresholds (e.g. 2 thresholds for 3-phase segmentation) on uint8 volume."""
     uniq = np.unique(gray)
     if len(uniq) < classes:
-        if classes == 3:
-            return [85, 170]
-        return [128]
+        return [85, 170] if classes == 3 else [128]
     if _sk_multiotsu is not None:
         try:
             th = _sk_multiotsu(gray, classes=classes)
             return [int(x) for x in th]
         except Exception:
             pass
-    # Pure-NumPy exact 2-threshold Otsu fallback on 256-bin histogram
     hist, _ = np.histogram(gray.ravel(), bins=256, range=(0, 256))
     p = hist.astype(np.float64)
     total = p.sum()
@@ -448,14 +995,6 @@ def build_m3phase_volume(
     """
     Converts a 3D binary mask (and optional grayscale volume) into an Octave `m3phase` / NIST Fortran
     1-based integer phase array `phase_zyx` of shape (nz, ny, nx).
-
-    Supported modes:
-      - '2phase_matrix1_pore2': 1 = Solid Matrix, 2 = Pore (NIST standard)
-      - '2phase_pore1_matrix2': 1 = Pore, 2 = Solid Matrix
-      - '3phase_morph_rim':     1 = Solid Matrix, 2 = Interfacial Rim/Cement (morphological dilation), 3 = Pore
-      - '3phase_multi_otsu':    1 = Solid Matrix, 2 = Intermediate Rim/Microporosity, 3 = Pore (via Multi-Otsu)
-      - '3phase_octave_ms3phase': Octave ms3phase.m convention on discrete BMP intensities
-                                  (0 -> 1 Matrix, 255 -> 2 Pore, 1..254 [127/128] -> 3 Secondary Fluid/Rim)
     """
     if mode == "2phase_matrix1_pore2":
         nphase = 2
@@ -472,7 +1011,6 @@ def build_m3phase_volume(
         iters = max(1, int(rim_voxels))
         dilated = ndimage.binary_dilation(pore_mask, iterations=iters)
         rim_mask = dilated & (~pore_mask)
-        # If volume is 100% solid or 100% pore, rim_mask could be empty; handled cleanly in stats
         phase_zyx = np.ones(pore_mask.shape, dtype=np.uint8)
         phase_zyx[rim_mask] = 2
         phase_zyx[pore_mask] = 3
@@ -488,11 +1026,9 @@ def build_m3phase_volume(
             t1, t2 = compute_multi_otsu_thresholds(gray_vol, classes=3)
         phase_zyx = np.ones(gray_vol.shape, dtype=np.uint8)
         if pore_is_dark:
-            # Darkest (< t1) = 3 (Pore), Mid ([t1, t2)) = 2 (Rim/Cement), Bright (>= t2) = 1 (Matrix)
             phase_zyx[(gray_vol >= t1) & (gray_vol < t2)] = 2
             phase_zyx[gray_vol < t1] = 3
         else:
-            # Brightest (>= t2) = 3 (Pore), Mid ([t1, t2)) = 2 (Rim/Cement), Dark (< t1) = 1 (Matrix)
             phase_zyx[(gray_vol >= t1) & (gray_vol < t2)] = 2
             phase_zyx[gray_vol >= t2] = 3
         legend = {
@@ -504,7 +1040,6 @@ def build_m3phase_volume(
     elif mode == "3phase_octave_ms3phase":
         nphase = 3
         src = gray_vol if gray_vol is not None else np.where(pore_mask, 255, 0).astype(np.uint8)
-        # Exact ms3phase.m mapping: 0 -> 1 (Matrix), 255 -> 2 (Pore), 127/128 (or intermediate) -> 3 (Gray/Fluid2)
         phase_zyx = np.full(src.shape, 3, dtype=np.uint8)
         phase_zyx[src <= 15] = 1
         phase_zyx[src >= 240] = 2
@@ -535,13 +1070,11 @@ def export_m3phase_txt(
 ) -> Path:
     """
     Exports 3D phase volume `phase_zyx` (shape: nz, ny, nx) to ASCII text:
-      - '1col_fortran': 1-column Fortran column-major (F-order on (nx, ny, nz): i=1..nx fastest, j=1..ny, k=1..nz),
-                        directly compatible with NIST `amodel.f`, `elas3d_mpi.f`, and Octave `ms3phase.m`.
+      - '1col_fortran': 1-column Fortran column-major (F-order on (nx, ny, nz): i=1..nx fastest, j=1..ny, k=1..nz)
       - '4col_ijk':     4-column `i j k phase` (1-based indices in F-order).
     """
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    # Convert (nz, ny, nx) -> (nx, ny, nz) and flatten in explicit Fortran order ('F')
     phase_xyz = np.transpose(phase_zyx, (2, 1, 0))
     nx, ny, nz = phase_xyz.shape
     flat_f = phase_xyz.ravel(order="F").astype(np.int32)
@@ -564,24 +1097,11 @@ def export_m3phase_txt(
 # ---------------------------------------------------------------------------
 
 def write_fortran_data_txt(pore_mask: np.ndarray, out_path: str | Path) -> Path:
-    """
-    Writes 1-based 2-phase labels in Fortran F-order (i=1..nx fastest, j=1..ny, k=1..nz):
-      Phase 1 = Solid Matrix
-      Phase 2 = Pore Fluid
-    """
     phase_zyx = np.where(pore_mask, 2, 1).astype(np.uint8)
     return export_m3phase_txt(phase_zyx, out_path, fmt="1col_fortran")
 
 
 def write_palabos_dat(pore_mask: np.ndarray, out_path: str | Path) -> Path:
-    """
-    Writes Palabos 3D permeability geometry file:
-      0 = Pore (Fluid)
-      1 = Solid (Bounce-back wall)
-    Palabos `permeability.cpp` loops `iX = 0..nx-1` over YZ slices `Box3D(iX,iX, 0,ny-1, 0,nz-1)`,
-    so transposing (nz, ny, nx) -> (nx, ny, nz) and flattening C-order (`iX` outer, `iY` mid, `iZ` inner)
-    works identically for both cubic and non-cubic `(nx, ny, nz)` volumes.
-    """
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     pal_xyz = np.transpose(np.where(pore_mask, 0, 1).astype(np.uint8), (2, 1, 0))
@@ -595,10 +1115,6 @@ def write_vti(
     voxel_um: float = 2.25,
     array_name: str = "phase",
 ) -> Path:
-    """
-    Writes a ParaView-native VTK XML ImageData (.vti) file with physical spacing.
-    Input volume shape is (nz, ny, nx). Supports both cubic and non-cubic grids.
-    """
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     nz, ny, nx = volume.shape
@@ -615,7 +1131,6 @@ def write_vti(
         arr = volume.astype(np.float32)
         vtk_type = "Float32"
 
-    # VTK ImageData PointData expects x fastest, then y, then z -> C-order of (nz, ny, nx)
     raw_bytes = np.ascontiguousarray(arr, dtype=arr.dtype.newbyteorder("<")).tobytes()
     header_len = np.uint32(len(raw_bytes)).tobytes()
     encoded = base64.b64encode(header_len + raw_bytes).decode("ascii")
@@ -644,10 +1159,6 @@ def load_txt_or_npy_volume(
     ny: int | None = None,
     nz: int | None = None,
 ) -> np.ndarray:
-    """
-    Loads a 3D volume from `.npy`, 1-column Fortran `.txt`, or 4-column (`i j k phase`) `.txt`
-    into standard `(nz, ny, nx)` array layout for ParaView `.vti` export.
-    """
     src_p = Path(src_path)
     ny = nx if ny is None else ny
     nz = nx if nz is None else nz
@@ -656,7 +1167,6 @@ def load_txt_or_npy_volume(
 
     arr = np.loadtxt(src_p)
     if arr.ndim == 2 and arr.shape[1] >= 4:
-        # 4-column (i j k phase) in 1-based Fortran coordinates
         vol_xyz = np.zeros((nx, ny, nz), dtype=np.float32)
         ii = np.clip(arr[:, 0].astype(np.int64) - 1, 0, nx - 1)
         jj = np.clip(arr[:, 1].astype(np.int64) - 1, 0, ny - 1)
@@ -672,7 +1182,6 @@ def load_txt_or_npy_volume(
         raise ValueError(
             f"Jumlah elemen file ({flat.size:,}) tidak cocok dengan nx*ny*nz = {nx}x{ny}x{nz} ({expected:,})."
         )
-    # 1-column Fortran F-order on (nx, ny, nz) == C-order on (nz, ny, nx)
     if np.all(np.equal(np.mod(flat, 1), 0)):
         flat = flat.astype(np.uint8)
     return flat.reshape((nz, ny, nx), order="C")
@@ -686,7 +1195,6 @@ def write_pnm_vtk(
     throat_radii_um: np.ndarray,
     out_path: str | Path,
 ) -> Path:
-    """Writes a ParaView-native Legacy VTK PolyData (.vtk) file for the Pore Network Model."""
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     n_pores = len(pore_coords_um)
@@ -694,7 +1202,7 @@ def write_pnm_vtk(
 
     lines = [
         "# vtk DataFile Version 3.0",
-        "Pore Network Model (Geotom DRP Studio v2.0)",
+        "Pore Network Model (Geotom DRP Studio v3.0)",
         "ASCII",
         "DATASET POLYDATA",
         f"POINTS {n_pores} float",
@@ -730,7 +1238,7 @@ def write_pnm_vtk(
 
 
 # ---------------------------------------------------------------------------
-# 4. Pore Modeling Variations & Sub-Sample Bundle Persistence
+# 4. Pore Modeling Variations & Legacy Sub-Sample Bundle Persistence
 # ---------------------------------------------------------------------------
 
 def apply_pore_variation(
@@ -741,10 +1249,6 @@ def apply_pore_variation(
     fracture_aperture: int = 2,
     fracture_pos_pct: int = 50,
 ) -> tuple[np.ndarray, str]:
-    """
-    Generates a modified 3D boolean pore structure from `pore_mask` (shape: nz, ny, nx).
-    Returns `(new_pore_mask, short_description)`.
-    """
     iters = max(1, int(iterations))
     nz, ny, nx = pore_mask.shape
 
@@ -796,10 +1300,7 @@ def save_subvolume_bundle(
     nphase: int = 2,
     extra_summary: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """
-    Saves a complete sub-sample bundle (`pore_mask.npy`, `phase_vol.npy`, `Data_<sub_name>.txt`,
-    `<sub_name>_palabos.dat`, ParaView `.vti` files, and `summary.json`).
-    """
+    """Backward-compatible single-folder bundle exporter."""
     sdir = Path(sub_dir)
     sdir.mkdir(parents=True, exist_ok=True)
     pv_dir = sdir / "paraview"
@@ -807,7 +1308,6 @@ def save_subvolume_bundle(
 
     nz, ny, nx = pore_mask.shape
     phi_pct = round(float(pore_mask.mean()) * 100.0, 3)
-
     np.save(sdir / "pore_mask.npy", pore_mask.astype(bool))
 
     if phase_zyx is None:
@@ -817,27 +1317,12 @@ def save_subvolume_bundle(
 
     export_m3phase_txt(phase_zyx, sdir / f"Data_{sub_name}.txt", fmt="1col_fortran")
     write_palabos_dat(pore_mask, sdir / f"{sub_name}_palabos.dat")
-    write_vti(
-        pore_mask.astype(np.uint8),
-        pv_dir / f"{sub_name}_pore_mask.vti",
-        voxel_um=voxel_um,
-        array_name="pore_mask",
-    )
+    write_vti(pore_mask.astype(np.uint8), pv_dir / f"{sub_name}_pore_mask.vti", voxel_um=voxel_um, array_name="pore_mask")
     if nphase >= 3:
-        write_vti(
-            phase_zyx.astype(np.uint8),
-            pv_dir / f"{sub_name}_m3phase.vti",
-            voxel_um=voxel_um,
-            array_name="m3phase_id",
-        )
+        write_vti(phase_zyx.astype(np.uint8), pv_dir / f"{sub_name}_m3phase.vti", voxel_um=voxel_um, array_name="m3phase_id")
     if gray_sub is not None:
         np.save(sdir / "gray_sub.npy", gray_sub)
-        write_vti(
-            gray_sub,
-            pv_dir / f"{sub_name}_grayscale.vti",
-            voxel_um=voxel_um,
-            array_name="grayscale",
-        )
+        write_vti(gray_sub, pv_dir / f"{sub_name}_grayscale.vti", voxel_um=voxel_um, array_name="grayscale")
 
     summary_path = sdir / "summary.json"
     summary: dict[str, Any] = {}
@@ -846,7 +1331,6 @@ def save_subvolume_bundle(
             summary = json.loads(summary_path.read_text(encoding="utf-8"))
         except Exception:
             summary = {}
-
     summary.update({
         "sub_name": sub_name,
         "nx": int(nx),
@@ -859,17 +1343,15 @@ def save_subvolume_bundle(
     })
     if extra_summary:
         summary.update(extra_summary)
-
     summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary
 
 
 # ---------------------------------------------------------------------------
-# 5. Material Analysis: Porosity, PSD, GSD (Poin 3)
+# 5. Material Analysis: Porosity, PSD, GSD
 # ---------------------------------------------------------------------------
 
 def _connected_percolating_mask(pore_mask: np.ndarray, axis: int = 2) -> np.ndarray:
-    """Returns boolean mask of pores connecting opposite faces along `axis`."""
     labeled, n_feat = ndimage.label(pore_mask)
     if n_feat == 0:
         return np.zeros_like(pore_mask, dtype=bool)
@@ -886,10 +1368,6 @@ def _connected_percolating_mask(pore_mask: np.ndarray, axis: int = 2) -> np.ndar
 
 
 def _watershed_regions(mask: np.ndarray, min_peak_dist: int = 3) -> tuple[np.ndarray, np.ndarray]:
-    """
-    Fast pure-SciPy 3D marker-based watershed (EDT + local maxima + nearest-marker assignment)
-    for separating individual pores or grains. Returns (labels, edt_distance).
-    """
     dist = ndimage.distance_transform_edt(mask)
     if dist.max() <= 0:
         return np.zeros(mask.shape, dtype=np.int32), dist
@@ -908,12 +1386,6 @@ def _watershed_regions(mask: np.ndarray, min_peak_dist: int = 3) -> tuple[np.nda
 
 
 def analyze_material(pore_mask: np.ndarray, voxel_um: float = 2.25) -> dict[str, Any]:
-    """
-    Computes material characterization metrics:
-      - Total porosity, percolating (effective) porosity along X/Y/Z, isolated porosity
-      - Pore Size Distribution (PSD): equivalent diameters in um
-      - Grain Size Distribution (GSD): equivalent diameters in um
-    """
     total_voxels = max(1, pore_mask.size)
     pore_voxels = int(pore_mask.sum())
     porosity_total = pore_voxels / total_voxels
@@ -961,7 +1433,7 @@ def analyze_material(pore_mask: np.ndarray, voxel_um: float = 2.25) -> dict[str,
 
 
 # ---------------------------------------------------------------------------
-# 6. Pore Network Model (PNM) Extraction (Poin 5)
+# 6. Pore Network Model (PNM) Extraction
 # ---------------------------------------------------------------------------
 
 def extract_pnm(
@@ -970,7 +1442,6 @@ def extract_pnm(
     pore_labels: np.ndarray | None = None,
     pore_edt: np.ndarray | None = None,
 ) -> dict[str, Any]:
-    """Extracts a 3D Pore Network Model (pore bodies, throats, coordination number, tortuosity)."""
     if pore_labels is None or pore_edt is None or pore_labels.shape != pore_mask.shape:
         pore_labels, pore_edt = _watershed_regions(pore_mask, min_peak_dist=2)
 
@@ -1098,10 +1569,6 @@ def patch_amodel_fortran(
     kmax: int = 40,
     ldemb: int = 50,
 ) -> tuple[Path, list[str]]:
-    """
-    Automatically patches NIST `amodel.f` for arbitrary (nx, ny, nz) dimensions
-    and 2-phase or 3-phase electrical conductivity tensors.
-    """
     src = Path(template_path).read_text(encoding="latin1")
     ns = int(nx) * int(ny) * int(nz)
     nphase = int(nphase)
@@ -1188,12 +1655,6 @@ def patch_elas3d_fortran(
     kmax: int = 20,
     ldemb: int = 50,
 ) -> tuple[Path, list[str]]:
-    """
-    Automatically edits Garboczi `elas3d_mpi.f` for arbitrary non-cubic `(nx, ny, nz)` grids,
-    `nphase` (2 or 3+), input/output filenames, `kmax`/`ldemb`, and safe `phasemod_init` assignments
-    (preventing out-of-bounds writes into `phasemod(3,*)` when `nphase=2` and injecting all
-    `1..nphase` bulk/shear moduli cleanly).
-    """
     if phase_moduli is not None and len(phase_moduli) >= 2:
         mod_list = [(float(k), float(g)) for k, g in phase_moduli]
         nphase = len(mod_list)
@@ -1234,7 +1695,6 @@ def patch_elas3d_fortran(
         elif re.match(r"^\s*ldemb\s*=\s*\d+", line, re.IGNORECASE):
             line = f"      ldemb={int(ldemb)}"
         elif in_phasemod and re.match(r"^\s*phasemod\s*\(\s*\d+\s*,\s*[12]\s*\)\s*=", line, re.IGNORECASE):
-            # Replace all active template phasemod(p, 1..2) assignments with exact 1..nphase block
             if not injected_phasemod:
                 block_lines = []
                 for p_idx, (k_val, g_val) in enumerate(mod_list, start=1):
@@ -1251,7 +1711,6 @@ def patch_elas3d_fortran(
                 new_lines.extend(block_lines)
                 continue
             else:
-                # Comment out leftover active phasemod lines from template so phasemod(3,*) never overflows
                 changes.append(f"Line {idx}: `{orig.strip()}` -> commented (handled by {nphase}-phase block)")
                 new_lines.append(f"c     {orig.strip()}")
                 continue
@@ -1275,7 +1734,6 @@ def parse_amodel_output(
     sigma_pore: float = 1.0,
     porosity: float | None = None,
 ) -> dict[str, Any]:
-    """Parses `a.output.dat` for Jx, Jy, Jz, sigma_eff, rho_eff, Formation Factor F, and Archie m."""
     text = Path(out_path).read_text(encoding="latin1", errors="replace")
     nums = re.findall(
         r"currx\s*=\s*([0-9.eEdD+-]+).*?curry\s*=\s*([0-9.eEdD+-]+).*?currz\s*=\s*([0-9.eEdD+-]+)",
@@ -1316,7 +1774,6 @@ def parse_elas3d_output(
     rho_fluid_kgm3: float = 1000.0,
     phase_densities_kgm3: list[float] | None = None,
 ) -> dict[str, Any]:
-    """Parses Garboczi `elas3d_mpi` output for K, G, E, nu, phase fractions, and computes Vp, Vs."""
     text = Path(out_path).read_text(encoding="latin1", errors="replace")
 
     def _find(pattern: str) -> float | None:
@@ -1368,7 +1825,6 @@ def parse_elas3d_output(
 
 
 def parse_palabos_log(log_text: str, voxel_um: float = 2.25) -> dict[str, Any]:
-    """Parses Palabos permeability stdout and converts k_LB (lu^2) to Darcy & mD."""
     m = re.findall(r"Permeability\s*=\s*([0-9.eEdD+-]+)", log_text, flags=re.IGNORECASE)
     if not m:
         return {"k_LB_lu2": None, "k_mD": None}
@@ -1384,7 +1840,6 @@ def parse_palabos_log(log_text: str, voxel_um: float = 2.25) -> dict[str, Any]:
 
 
 def run_cmd(cmd: list[str], cwd: str | Path) -> tuple[int, str]:
-    """Runs a shell command in `cwd` and returns (returncode, combined_stdout_stderr)."""
     proc = subprocess.run(
         cmd,
         cwd=str(cwd),

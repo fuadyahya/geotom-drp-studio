@@ -9,8 +9,10 @@
 *.exe
 a.out
 
-# Local simulation outputs & working directories
+# Local simulation outputs, user projects & local settings
 workspace/
+projects/
+.studio_settings.json
 
 # Python cache & virtual environments
 __pycache__/
