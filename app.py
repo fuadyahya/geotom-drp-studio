@@ -74,28 +74,38 @@ def inject_theme_css(theme: str) -> None:
     is_dark = theme == "dark"
     vars_block = (
         """
-        --bg-canvas: #0B0F19;
-        --bg-sidebar: #101624;
-        --bg-card: #151D30;
-        --bg-subtle: #1B253B;
-        --bg-input: #141C2E;
-        --border-soft: #232F48;
-        --border-strong: #2E3D5E;
+        --bg-canvas: #0B1120;
+        --bg-sidebar: #0F172A;
+        --bg-card: #151F33;
+        --bg-subtle: #1E293B;
+        --input-bg: #1E293B;
+        --input-border: #334155;
+        --input-fg: #F8FAFC;
+        --input-placeholder: #94A3B8;
+        --menu-bg: #1E293B;
+        --menu-hover: #334155;
+        --menu-selected: #0F172A;
+        --step-btn-bg: #1E293B;
+        --step-btn-hover: #334155;
+        --code-bg: #1E293B;
+        --code-fg: #FACC15;
+        --code-border: #334155;
+        --border-soft: #1E293B;
+        --border-strong: #334155;
         --text-main: #F8FAFC;
         --text-muted: #94A3B8;
         --btn-pri-bg: #FACC15;
-        --btn-pri-fg: #0B0F19;
+        --btn-pri-fg: #0F172A;
         --btn-pri-hover: #FDE047;
-        --btn-sec-bg: #151D30;
+        --btn-sec-bg: #1E293B;
         --btn-sec-fg: #F8FAFC;
-        --btn-sec-hover: #1E2942;
-        --pill-done-bg: rgba(16, 185, 129, 0.14);
+        --btn-sec-hover: #334155;
+        --pill-done-bg: rgba(16, 185, 129, 0.16);
         --pill-done-fg: #34D399;
-        --pill-lock-bg: #111726;
+        --pill-lock-bg: #111827;
         --pill-lock-fg: #64748B;
-        --accent-highlight: #FACC15;
-        --overlay-bg: rgba(7, 11, 20, 0.82);
-        --spinner-track: rgba(250, 204, 21, 0.18);
+        --overlay-bg: rgba(11, 17, 32, 0.85);
+        --spinner-track: rgba(250, 204, 21, 0.20);
         --spinner-head: #FACC15;
         --shadow-card: 0 6px 22px rgba(0, 0, 0, 0.35);
         """
@@ -104,27 +114,37 @@ def inject_theme_css(theme: str) -> None:
         --bg-canvas: #FFFFFF;
         --bg-sidebar: #FAFAFA;
         --bg-card: #FFFFFF;
-        --bg-subtle: #F4F4F6;
-        --bg-input: #FFFFFF;
+        --bg-subtle: #F3F4F6;
+        --input-bg: #FFFFFF;
+        --input-border: #D1D5DB;
+        --input-fg: #111111;
+        --input-placeholder: #6B7280;
+        --menu-bg: #FFFFFF;
+        --menu-hover: #F3F4F6;
+        --menu-selected: #E5E7EB;
+        --step-btn-bg: #F3F4F6;
+        --step-btn-hover: #E5E7EB;
+        --code-bg: #F3F4F6;
+        --code-fg: #111827;
+        --code-border: #E5E7EB;
         --border-soft: #ECECEE;
-        --border-strong: #E5E7EB;
-        --text-main: #0F0F10;
+        --border-strong: #D1D5DB;
+        --text-main: #111111;
         --text-muted: #6B7280;
         --btn-pri-bg: #0F0F10;
         --btn-pri-fg: #FFFFFF;
         --btn-pri-hover: #27272A;
         --btn-sec-bg: #FFFFFF;
-        --btn-sec-fg: #0F0F10;
-        --btn-sec-hover: #F4F4F5;
+        --btn-sec-fg: #111111;
+        --btn-sec-hover: #F3F4F6;
         --pill-done-bg: #ECFDF5;
         --pill-done-fg: #047857;
         --pill-lock-bg: #F9FAFB;
         --pill-lock-fg: #9CA3AF;
-        --accent-highlight: #0F0F10;
-        --overlay-bg: rgba(255, 255, 255, 0.84);
+        --overlay-bg: rgba(255, 255, 255, 0.86);
         --spinner-track: #E5E7EB;
         --spinner-head: #0F0F10;
-        --shadow-card: 0 2px 10px rgba(15, 15, 16, 0.04);
+        --shadow-card: 0 2px 10px rgba(15, 15, 16, 0.05);
         """
     )
 
@@ -135,6 +155,7 @@ def inject_theme_css(theme: str) -> None:
 
         :root {{
             {vars_block}
+            color-scheme: {"dark" if is_dark else "light"};
         }}
 
         html, body, [data-testid="stAppViewContainer"], .stApp {{
@@ -143,20 +164,34 @@ def inject_theme_css(theme: str) -> None:
             font-family: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
         }}
 
-        [data-testid="stHeader"] {{
-            background-color: transparent !important;
+        /* Top Streamlit Header: transparent & high-contrast icons, zero overlap */
+        header[data-testid="stHeader"] {{
+            background: transparent !important;
+            color: var(--text-main) !important;
+        }}
+        header[data-testid="stHeader"] button,
+        header[data-testid="stHeader"] svg,
+        header[data-testid="stHeader"] span {{
+            color: var(--text-main) !important;
+            fill: var(--text-main) !important;
         }}
 
         [data-testid="stSidebar"] {{
             background-color: var(--bg-sidebar) !important;
             border-right: 1px solid var(--border-soft) !important;
         }}
-        [data-testid="stSidebar"] * {{
+        [data-testid="stSidebar"] p,
+        [data-testid="stSidebar"] span,
+        [data-testid="stSidebar"] label,
+        [data-testid="stSidebar"] h1,
+        [data-testid="stSidebar"] h2,
+        [data-testid="stSidebar"] h3 {{
             color: var(--text-main);
         }}
 
+        /* Safe top padding so breadcrumb & Light/Dark toggle never collide with Deploy toolbar */
         .block-container {{
-            padding-top: 1.35rem !important;
+            padding-top: 3.5rem !important;
             padding-bottom: 3rem !important;
             max-width: 1280px !important;
         }}
@@ -167,62 +202,228 @@ def inject_theme_css(theme: str) -> None:
             color: var(--text-main) !important;
         }}
 
-        p, label, span, div {{
-            color: var(--text-main);
+        [data-testid="stMarkdownContainer"] p,
+        [data-testid="stMarkdownContainer"] li,
+        [data-testid="stWidgetLabel"] p,
+        [data-testid="stWidgetLabel"] label,
+        [data-testid="stCheckbox"] label span,
+        [data-testid="stRadio"] label span,
+        [data-testid="stRadio"] label p {{
+            color: var(--text-main) !important;
         }}
         .stCaption, [data-testid="stCaptionContainer"] p {{
             color: var(--text-muted) !important;
         }}
 
-        /* Inputs, Selectboxes & Number Inputs */
-        [data-baseweb="input"], [data-baseweb="base-input"], [data-baseweb="select"] > div {{
-            background-color: var(--bg-input) !important;
-            color: var(--text-main) !important;
-            border-color: var(--border-strong) !important;
-            border-radius: 10px !important;
-        }}
-        input {{
-            color: var(--text-main) !important;
+        /* Inline <code> matching Light / Dark theme cleanly */
+        code, pre code, .stMarkdown code {{
+            background-color: var(--code-bg) !important;
+            color: var(--code-fg) !important;
+            border: 1px solid var(--code-border) !important;
+            border-radius: 6px !important;
+            padding: 0.10rem 0.36rem !important;
+            font-size: 0.85em !important;
+            font-weight: 500 !important;
         }}
 
-        /* Expanders & Metric Containers */
+        /* CRITICAL: Explicit High-Contrast Inputs, Textareas, Number Inputs & +/- Step Buttons */
+        input, textarea,
+        [data-baseweb="input"],
+        [data-baseweb="base-input"],
+        [data-baseweb="textarea"] {{
+            background-color: var(--input-bg) !important;
+            color: var(--input-fg) !important;
+            -webkit-text-fill-color: var(--input-fg) !important;
+            caret-color: var(--input-fg) !important;
+        }}
+
+        [data-baseweb="input"],
+        [data-baseweb="textarea"],
+        [data-baseweb="select"] > div {{
+            background-color: var(--input-bg) !important;
+            border: 1px solid var(--input-border) !important;
+            border-radius: 10px !important;
+            color: var(--input-fg) !important;
+        }}
+
+        [data-baseweb="input"] input,
+        [data-baseweb="base-input"] input,
+        [data-baseweb="textarea"] textarea,
+        .stTextInput input,
+        .stNumberInput input {{
+            background-color: var(--input-bg) !important;
+            color: var(--input-fg) !important;
+            -webkit-text-fill-color: var(--input-fg) !important;
+            caret-color: var(--input-fg) !important;
+            opacity: 1 !important;
+        }}
+
+        input::placeholder,
+        textarea::placeholder {{
+            color: var(--input-placeholder) !important;
+            -webkit-text-fill-color: var(--input-placeholder) !important;
+            opacity: 1 !important;
+        }}
+
+        /* st.number_input +/- Step Buttons */
+        [data-testid="stNumberInputStepDown"],
+        [data-testid="stNumberInputStepUp"],
+        .stNumberInput button,
+        button[aria-label="Step up"],
+        button[aria-label="Step down"] {{
+            background-color: var(--step-btn-bg) !important;
+            color: var(--input-fg) !important;
+            border-color: var(--input-border) !important;
+        }}
+        [data-testid="stNumberInputStepDown"]:hover,
+        [data-testid="stNumberInputStepUp"]:hover,
+        .stNumberInput button:hover {{
+            background-color: var(--step-btn-hover) !important;
+        }}
+        [data-testid="stNumberInputStepDown"] svg,
+        [data-testid="stNumberInputStepUp"] svg,
+        .stNumberInput button svg {{
+            fill: var(--input-fg) !important;
+            color: var(--input-fg) !important;
+        }}
+
+        /* CRITICAL: Selectboxes (both BaseWeb & Streamlit 1.65 react-aria-ComboBox) + Popover Menus */
+        [data-testid="stSelectbox"] .react-aria-ComboBox [role="group"],
+        [data-testid="stSelectbox"] .react-aria-ComboBox input,
+        [data-testid="stSelectbox"] .react-aria-ComboBox button,
+        [data-testid="stSelectbox"] button[aria-label="Open"],
+        [data-testid="stSelectbox"] button[aria-label="Clear value"],
+        [data-baseweb="select"] > div,
+        [data-baseweb="select"] > div > div,
+        [data-baseweb="select"] [class*="control"],
+        [data-baseweb="select"] span,
+        [data-baseweb="select"] input,
+        [data-baseweb="select"] div {{
+            background-color: var(--input-bg) !important;
+            color: var(--input-fg) !important;
+            -webkit-text-fill-color: var(--input-fg) !important;
+            border-color: var(--input-border) !important;
+        }}
+        [data-testid="stSelectbox"] .react-aria-ComboBox button svg,
+        [data-testid="stSelectbox"] button[aria-label="Open"] svg,
+        [data-baseweb="select"] svg {{
+            fill: var(--input-fg) !important;
+            color: var(--input-fg) !important;
+            stroke: var(--input-fg) !important;
+        }}
+
+        [data-baseweb="popover"],
+        [data-baseweb="popover"] > div,
+        [data-baseweb="popover"] div,
+        [data-testid="stSelectboxVirtualDropdown"],
+        [data-testid="stSelectboxVirtualDropdown"] div,
+        [data-baseweb="menu"],
+        ul[role="listbox"] {{
+            background-color: var(--menu-bg) !important;
+            color: var(--input-fg) !important;
+        }}
+        [data-baseweb="popover"] > div,
+        ul[role="listbox"] {{
+            border: 1px solid var(--input-border) !important;
+            border-radius: 10px !important;
+        }}
+        li[role="option"],
+        li[role="option"] *,
+        [data-baseweb="menu"] li,
+        [data-baseweb="menu"] li *,
+        [data-baseweb="popover"] li,
+        [data-baseweb="popover"] li * {{
+            background-color: var(--menu-bg) !important;
+            color: var(--input-fg) !important;
+            -webkit-text-fill-color: var(--input-fg) !important;
+        }}
+        li[role="option"]:hover,
+        li[role="option"]:hover *,
+        [data-baseweb="menu"] li:hover,
+        [data-baseweb="menu"] li:hover * {{
+            background-color: var(--menu-hover) !important;
+        }}
+        li[role="option"][aria-selected="true"],
+        li[role="option"][aria-selected="true"] * {{
+            background-color: var(--menu-selected) !important;
+            font-weight: 600 !important;
+        }}
+
+        /* Sliders, Tabs, Expanders, Bordered Containers & Metrics */
+        [data-testid="stSlider"] [data-testid="stTickBarMin"],
+        [data-testid="stSlider"] [data-testid="stTickBarMax"],
+        [data-testid="stThumbValue"] {{
+            color: var(--text-main) !important;
+        }}
+        button[data-baseweb="tab"] {{
+            color: var(--text-muted) !important;
+            font-weight: 600 !important;
+        }}
+        button[data-baseweb="tab"][aria-selected="true"] {{
+            color: var(--text-main) !important;
+        }}
+        [data-testid="stVerticalBlockBorderWrapper"] {{
+            background-color: var(--bg-card) !important;
+            border-color: var(--border-strong) !important;
+            border-radius: 14px !important;
+            box-shadow: var(--shadow-card);
+        }}
         [data-testid="stExpander"] {{
             background-color: var(--bg-card) !important;
             border: 1px solid var(--border-strong) !important;
             border-radius: 12px !important;
         }}
+        [data-testid="stExpander"] summary,
+        [data-testid="stExpander"] summary p,
+        [data-testid="stExpander"] summary svg {{
+            color: var(--text-main) !important;
+            fill: var(--text-main) !important;
+        }}
         [data-testid="stMetric"] {{
             background-color: var(--bg-card) !important;
             border: 1px solid var(--border-soft) !important;
             border-radius: 12px !important;
-            padding: 0.75rem 0.95rem !important;
+            padding: 0.7rem 0.85rem !important;
             box-shadow: var(--shadow-card);
         }}
         [data-testid="stMetricLabel"] p {{
             color: var(--text-muted) !important;
+            font-size: 0.78rem !important;
             font-weight: 500 !important;
         }}
         [data-testid="stMetricValue"] div {{
             color: var(--text-main) !important;
+            font-size: 1.42rem !important;
+            line-height: 1.25 !important;
             font-weight: 700 !important;
             letter-spacing: -0.02em !important;
         }}
 
-        /* Primary Action Buttons (Jet-Black #0F0F10 in Light Mode / Amber in Dark Mode) */
+        /* Primary Action Buttons (Light: #0F0F10 bg / #FFFFFF text | Dark: #FACC15 bg / #0F172A text) */
         div.stButton > button[kind="primary"],
         div.stDownloadButton > button[kind="primary"] {{
             background: var(--btn-pri-bg) !important;
             color: var(--btn-pri-fg) !important;
+            -webkit-text-fill-color: var(--btn-pri-fg) !important;
             border: 1px solid var(--btn-pri-bg) !important;
             border-radius: 10px !important;
+            font-size: 0.86rem !important;
             font-weight: 600 !important;
-            padding: 0.5rem 1.05rem !important;
+            padding: 0.45rem 0.78rem !important;
             transition: all 0.15s ease !important;
             box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08) !important;
         }}
         div.stButton > button[kind="primary"] p,
-        div.stDownloadButton > button[kind="primary"] p {{
+        div.stButton > button[kind="primary"] span,
+        div.stButton > button[kind="primary"] code,
+        div.stDownloadButton > button[kind="primary"] p,
+        div.stDownloadButton > button[kind="primary"] span,
+        div.stDownloadButton > button[kind="primary"] code {{
             color: var(--btn-pri-fg) !important;
+            -webkit-text-fill-color: var(--btn-pri-fg) !important;
+            background-color: transparent !important;
+            border: none !important;
+            padding: 0 !important;
             font-weight: 600 !important;
         }}
         div.stButton > button[kind="primary"]:hover,
@@ -237,13 +438,16 @@ def inject_theme_css(theme: str) -> None:
         div.stDownloadButton > button[kind="secondary"] {{
             background-color: var(--btn-sec-bg) !important;
             color: var(--btn-sec-fg) !important;
+            -webkit-text-fill-color: var(--btn-sec-fg) !important;
             border: 1px solid var(--border-strong) !important;
             border-radius: 10px !important;
             font-weight: 500 !important;
             transition: all 0.14s ease !important;
         }}
-        div.stButton > button[kind="secondary"] p {{
+        div.stButton > button[kind="secondary"] p,
+        div.stButton > button[kind="secondary"] span {{
             color: var(--btn-sec-fg) !important;
+            -webkit-text-fill-color: var(--btn-sec-fg) !important;
         }}
         div.stButton > button[kind="secondary"]:hover:not(:disabled) {{
             background-color: var(--btn-sec-hover) !important;
@@ -252,11 +456,13 @@ def inject_theme_css(theme: str) -> None:
         div.stButton > button:disabled {{
             background-color: var(--pill-lock-bg) !important;
             border: 1px solid var(--border-soft) !important;
-            opacity: 0.65 !important;
+            opacity: 0.7 !important;
             cursor: not-allowed !important;
         }}
-        div.stButton > button:disabled p {{
+        div.stButton > button:disabled p,
+        div.stButton > button:disabled span {{
             color: var(--pill-lock-fg) !important;
+            -webkit-text-fill-color: var(--pill-lock-fg) !important;
         }}
 
         /* ElevenLabs Cards & Surfaces */
@@ -295,6 +501,8 @@ def inject_theme_css(theme: str) -> None:
             background: var(--bg-subtle);
             color: var(--text-muted);
             border: 1px solid var(--border-soft);
+            white-space: nowrap;
+            flex-shrink: 0;
         }}
         .el-pill-done {{
             background: var(--pill-done-bg);
@@ -958,7 +1166,7 @@ with st.sidebar:
 # ---------------------------------------------------------------------------
 # Top Header Bar with Light / Dark Mode Toggle (Top-Right)
 # ---------------------------------------------------------------------------
-hdr_left, hdr_right = st.columns([6.2, 1.3])
+hdr_left, hdr_right = st.columns([5.0, 1.6])
 with hdr_left:
     crumb = "Projects"
     if st.session_state["view_mode"] == "workspace" and has_valid_active_proj:
@@ -1058,188 +1266,188 @@ elif st.session_state["view_mode"] == "home":
         st.session_state["show_new_project"] = True
 
     if st.session_state.get("show_new_project", False):
-        st.markdown('<div class="el-card">', unsafe_allow_html=True)
-        st.subheader("Create New DRP Project")
+        with st.container(border=True):
+            st.subheader("Create New DRP Project")
 
-        candidates = eng.list_candidate_data_folders()
-        if "np_folder" not in st.session_state:
-            st.session_state["np_folder"] = candidates[0] if candidates else ""
+            candidates = eng.list_candidate_data_folders()
+            if "np_folder" not in st.session_state:
+                st.session_state["np_folder"] = candidates[0] if candidates else ""
+            if "np_name" not in st.session_state:
+                st.session_state["np_name"] = ""
 
-        np_col1, np_col2 = st.columns([1.4, 2.2])
-        proj_name_in = np_col1.text_input(
-            "1. Project Name",
-            value=st.session_state.get("np_name", ""),
-            placeholder="e.g. Kirby Sandstone Core A",
-        )
-
-        with np_col2:
-            st.markdown(
-                "<div style='font-size:0.86rem;font-weight:500;margin-bottom:0.25rem;'>2. Select Rock Data Folder</div>",
-                unsafe_allow_html=True,
+            np_col1, np_col2 = st.columns([1.4, 2.2])
+            proj_name_in = np_col1.text_input(
+                "1. Project Name",
+                key="np_name",
+                placeholder="e.g. Kirby Sandstone Core A",
             )
-            fb_c1, fb_c2 = st.columns([1.25, 2.15])
-            if fb_c1.button("📁 Pilih Folder Data", type="secondary", use_container_width=True):
-                picked_wsl, pick_err = eng.pick_folder_windows_dialog(st.session_state.get("np_folder", ""))
-                if pick_err:
-                    st.warning(pick_err)
-                elif picked_wsl:
-                    st.session_state["np_folder"] = picked_wsl
-                    if not proj_name_in.strip():
-                        st.session_state["np_name"] = Path(picked_wsl).name
-                    st.rerun()
 
-            manual_folder = fb_c2.text_input(
-                "Folder Path (Windows D:\\... or WSL2 /mnt/...)",
-                value=st.session_state.get("np_folder", ""),
-                placeholder="/mnt/d/Geotom/UAS_Kirby or D:\\Geotom\\Recon_kering",
-                label_visibility="collapsed",
-            )
-            norm_folder = eng.windows_to_wsl_path(manual_folder)
-            if norm_folder != st.session_state.get("np_folder", ""):
-                st.session_state["np_folder"] = norm_folder
-
-        if candidates:
-            with st.expander("Or pick from detected local dataset folders (Fallback Browser)", expanded=False):
-                picked_cand = st.selectbox("Detected Rock Data Folders", options=candidates)
-                if st.button("Use Selected Subfolder", type="secondary"):
-                    st.session_state["np_folder"] = picked_cand
-                    if not proj_name_in.strip():
-                        st.session_state["np_name"] = Path(picked_cand).name
-                    st.rerun()
-
-        # Auto-Scan Selected Folder
-        detect = eng.auto_detect_rock_folder(st.session_state.get("np_folder", ""))
-        if not detect.get("valid"):
-            if st.session_state.get("np_folder"):
-                st.warning(detect.get("error", "Invalid folder."))
-        else:
-            chosen_kind = detect["detected_kind"]
-            if chosen_kind == "both":
-                chosen_kind = st.radio(
-                    "Folder contains both `.raw` and 2D image files — select input type:",
-                    options=["raw", "image_sequence"],
-                    format_func=lambda k: "3D Raw Volume (.raw)" if k == "raw" else "BMP / TIFF / PNG Image Sequence",
-                    horizontal=True,
-                )
-
-            primary_file = ""
-            secondary_file = ""
-            raw_dtype = "uint8"
-            seq_prefix = ""
-            seq_role = "Grayscale CT → Segmentasi Otsu / Threshold"
-            raw_single_role = "Pre-Segmented Binary (.raw)"
-
-            if chosen_kind == "image_sequence":
-                s_info = detect["seq_scan"]
-                ox, oy, oz = s_info["dims"]
+            with np_col2:
                 st.markdown(
-                    f'<div class="el-card-subtle">'
-                    f"✅ <b>Auto-Detected Image Sequence:</b> <code>{ox} × {oy} × {oz}</code> slices "
-                    f"({s_info['ext_summary']}, {s_info['total_disk_mb']} MB on disk)"
-                    f"</div>",
+                    "<div style='font-size:0.86rem;font-weight:500;margin-bottom:0.25rem;'>2. Select Rock Data Folder</div>",
                     unsafe_allow_html=True,
                 )
-                ic1, ic2, ic3, ic4 = st.columns([1.3, 1.8, 1.0, 1.0])
-                seq_prefix = ic1.text_input("Filename Prefix Filter (optional)", value="")
-                if seq_prefix.strip():
-                    rescan = eng.scan_image_sequence_folder(detect["folder"], prefix_filter=seq_prefix)
-                    if rescan["valid"]:
-                        s_info = rescan
-                        ox, oy, oz = s_info["dims"]
-                seq_role = ic2.selectbox(
-                    "Sequence Intensity Role",
-                    options=[
-                        "Grayscale CT → Segmentasi Otsu / Threshold",
-                        "Pre-Segmented Binary / Multi-Phase Image",
-                    ],
-                    index=1 if s_info.get("is_binary_like") else 0,
+                fb_c1, fb_c2 = st.columns([1.25, 2.15])
+                if fb_c1.button("📁 Browse Folder", type="secondary", use_container_width=True):
+                    picked_wsl, pick_err = eng.pick_folder_windows_dialog(st.session_state.get("np_folder", ""))
+                    if pick_err:
+                        st.warning(pick_err)
+                    elif picked_wsl:
+                        st.session_state["np_folder"] = picked_wsl
+                        if not st.session_state.get("np_name", "").strip():
+                            st.session_state["np_name"] = Path(picked_wsl).name
+                        st.rerun()
+
+                manual_folder = fb_c2.text_input(
+                    "Folder Path (Windows D:\\... or WSL2 /mnt/...)",
+                    value=st.session_state.get("np_folder", ""),
+                    placeholder="/mnt/d/Geotom/UAS_Kirby or D:\\Geotom\\Recon_kering",
+                    label_visibility="collapsed",
                 )
-                vox_in = float(ic3.number_input("Voxel Size (µm)", 0.05, 200.0, 2.25, 0.05))
-                pore_zero_in = ic4.checkbox("Dark / 0 = Pore", value=True)
-                orig_dims_tuple = (ox, oy, oz)
-                can_create = True
+                norm_folder = eng.windows_to_wsl_path(manual_folder)
+                if norm_folder != st.session_state.get("np_folder", ""):
+                    st.session_state["np_folder"] = norm_folder
+
+            if candidates:
+                with st.expander("Or pick from detected local dataset folders (Fallback Browser)", expanded=False):
+                    picked_cand = st.selectbox("Detected Rock Data Folders", options=candidates)
+                    if st.button("Use Selected Subfolder", type="secondary"):
+                        st.session_state["np_folder"] = picked_cand
+                        if not st.session_state.get("np_name", "").strip():
+                            st.session_state["np_name"] = Path(picked_cand).name
+                        st.rerun()
+
+            # Auto-Scan Selected Folder
+            detect = eng.auto_detect_rock_folder(st.session_state.get("np_folder", ""))
+            if not detect.get("valid"):
+                if st.session_state.get("np_folder"):
+                    st.warning(detect.get("error", "Invalid folder."))
             else:
-                r_items = detect["raw_scan"]["files"]
-                r_names = [it["name"] for it in r_items]
-                def_bin_i = next((i for i, n in enumerate(r_names) if "bin" in n.lower()), 0)
-
-                rc1, rc2, rc3 = st.columns([1.6, 1.6, 1.0])
-                primary_file = rc1.selectbox("Primary `.raw` Volume", options=r_names, index=def_bin_i)
-                p_item = r_items[r_names.index(primary_file)]
-
-                sec_opts = ["(None — Single .raw File)"] + r_names
-                def_gray_i = 0
-                for idx_r, nm in enumerate(r_names, start=1):
-                    if ("gray" in nm.lower() or "filter" in nm.lower()) and nm != primary_file:
-                        def_gray_i = idx_r
-                        break
-                sec_pick = rc2.selectbox("Optional Grayscale `.raw` Comparison", options=sec_opts, index=def_gray_i)
-                secondary_file = "" if sec_pick == sec_opts[0] else sec_pick
-                raw_dtype = rc3.selectbox("Voxel Data Type", options=["uint8", "uint16", "float32"], index=0)
-
-                bpp = {"uint8": 1, "uint16": 2, "float32": 4}[raw_dtype]
-                inf_cube = p_item["inferred_cube"].get(raw_dtype)
-                d_val = int(inf_cube) if inf_cube else 1000
-
-                dc1, dc2, dc3, dc4, dc5 = st.columns([1.0, 1.0, 1.0, 1.1, 1.1])
-                ox = int(dc1.number_input("Original Nx", 16, 4096, d_val, 10))
-                oy = int(dc2.number_input("Original Ny", 16, 4096, d_val, 10))
-                oz = int(dc3.number_input("Original Nz", 16, 4096, d_val, 10))
-                vox_in = float(dc4.number_input("Voxel Size (µm)", 0.05, 200.0, 2.25, 0.05))
-                pore_zero_in = dc5.checkbox("0 / Dark = Pore", value=True)
-
-                if not secondary_file:
-                    raw_single_role = st.selectbox(
-                        "Single `.raw` File Role",
-                        options=[
-                            "Pre-Segmented Binary (.raw)",
-                            "Grayscale (.raw) → Segmentasi Otsu / Threshold",
-                        ],
-                        index=0 if "bin" in primary_file.lower() else 1,
+                chosen_kind = detect["detected_kind"]
+                if chosen_kind == "both":
+                    chosen_kind = st.radio(
+                        "Folder contains both `.raw` and 2D image files — select input type:",
+                        options=["raw", "image_sequence"],
+                        format_func=lambda k: "3D Raw Volume (.raw)" if k == "raw" else "BMP / TIFF / PNG Image Sequence",
+                        horizontal=True,
                     )
 
-                exp_bytes = ox * oy * oz * bpp
-                can_create = p_item["size_bytes"] >= exp_bytes
-                if can_create:
+                primary_file = ""
+                secondary_file = ""
+                raw_dtype = "uint8"
+                seq_prefix = ""
+                seq_role = "Grayscale CT → Segmentasi Otsu / Threshold"
+                raw_single_role = "Pre-Segmented Binary (.raw)"
+
+                if chosen_kind == "image_sequence":
+                    s_info = detect["seq_scan"]
+                    ox, oy, oz = s_info["dims"]
                     st.markdown(
                         f'<div class="el-card-subtle">'
-                        f"✅ <b>Auto-Detected 3D Raw Volume:</b> <code>{ox} × {oy} × {oz}</code> voxels "
-                        f"({p_item['size_mb']} MB, {raw_dtype})"
+                        f"✅ <b>Auto-Detected Image Sequence:</b> <code>{ox} × {oy} × {oz}</code> slices "
+                        f"({s_info['ext_summary']}, {s_info['total_disk_mb']} MB on disk)"
                         f"</div>",
                         unsafe_allow_html=True,
                     )
+                    ic1, ic2, ic3, ic4 = st.columns([1.3, 1.8, 1.0, 1.0])
+                    seq_prefix = ic1.text_input("Filename Prefix Filter (optional)", value="")
+                    if seq_prefix.strip():
+                        rescan = eng.scan_image_sequence_folder(detect["folder"], prefix_filter=seq_prefix)
+                        if rescan["valid"]:
+                            s_info = rescan
+                            ox, oy, oz = s_info["dims"]
+                    seq_role = ic2.selectbox(
+                        "Sequence Intensity Role",
+                        options=[
+                            "Grayscale CT → Segmentasi Otsu / Threshold",
+                            "Pre-Segmented Binary / Multi-Phase Image",
+                        ],
+                        index=1 if s_info.get("is_binary_like") else 0,
+                    )
+                    vox_in = float(ic3.number_input("Voxel Size (µm)", 0.05, 200.0, 2.25, 0.05))
+                    pore_zero_in = ic4.checkbox("Dark / 0 = Pore", value=True)
+                    orig_dims_tuple = (ox, oy, oz)
+                    can_create = True
                 else:
-                    st.error(
-                        f"File `{primary_file}` ({p_item['size_bytes']:,} B) is smaller than "
-                        f"{ox}×{oy}×{oz}×{bpp} ({exp_bytes:,} B)."
-                    )
-                orig_dims_tuple = (ox, oy, oz)
+                    r_items = detect["raw_scan"]["files"]
+                    r_names = [it["name"] for it in r_items]
+                    def_bin_i = next((i for i, n in enumerate(r_names) if "bin" in n.lower()), 0)
 
-            if can_create:
-                final_proj_name = proj_name_in.strip() or Path(detect["folder"]).name
-                if st.button("Create Project & Open Step 1 →", type="primary", use_container_width=True):
-                    new_meta = eng.create_project(
-                        projects_root=projects_root,
-                        project_name=final_proj_name,
-                        data_folder=detect["folder"],
-                        input_type=chosen_kind,
-                        orig_dims=orig_dims_tuple,
-                        voxel_um=vox_in,
-                        pore_is_zero=pore_zero_in,
-                        primary_file=primary_file,
-                        secondary_file=secondary_file,
-                        raw_dtype=raw_dtype,
-                        seq_prefix=seq_prefix,
-                        seq_role=seq_role,
-                        raw_single_role=raw_single_role,
-                    )
-                    st.session_state["show_new_project"] = False
-                    st.session_state["active_project_dir"] = new_meta["project_dir"]
-                    st.session_state["view_mode"] = "workspace"
-                    st.session_state["active_step"] = 1
-                    st.rerun()
+                    rc1, rc2, rc3 = st.columns([1.6, 1.6, 1.0])
+                    primary_file = rc1.selectbox("Primary `.raw` Volume", options=r_names, index=def_bin_i)
+                    p_item = r_items[r_names.index(primary_file)]
 
-        st.markdown("</div>", unsafe_allow_html=True)
+                    sec_opts = ["(None — Single .raw File)"] + r_names
+                    def_gray_i = 0
+                    for idx_r, nm in enumerate(r_names, start=1):
+                        if ("gray" in nm.lower() or "filter" in nm.lower()) and nm != primary_file:
+                            def_gray_i = idx_r
+                            break
+                    sec_pick = rc2.selectbox("Optional Grayscale `.raw` Comparison", options=sec_opts, index=def_gray_i)
+                    secondary_file = "" if sec_pick == sec_opts[0] else sec_pick
+                    raw_dtype = rc3.selectbox("Voxel Data Type", options=["uint8", "uint16", "float32"], index=0)
+
+                    bpp = {"uint8": 1, "uint16": 2, "float32": 4}[raw_dtype]
+                    inf_cube = p_item["inferred_cube"].get(raw_dtype)
+                    d_val = int(inf_cube) if inf_cube else 1000
+
+                    dc1, dc2, dc3, dc4, dc5 = st.columns([1.0, 1.0, 1.0, 1.1, 1.1])
+                    ox = int(dc1.number_input("Original Nx", 1, 4096, d_val, 1))
+                    oy = int(dc2.number_input("Original Ny", 1, 4096, d_val, 1))
+                    oz = int(dc3.number_input("Original Nz", 1, 4096, d_val, 1))
+                    vox_in = float(dc4.number_input("Voxel Size (µm)", 0.05, 200.0, 2.25, 0.05))
+                    pore_zero_in = dc5.checkbox("0 / Dark = Pore", value=True)
+
+                    if not secondary_file:
+                        raw_single_role = st.selectbox(
+                            "Single `.raw` File Role",
+                            options=[
+                                "Pre-Segmented Binary (.raw)",
+                                "Grayscale (.raw) → Segmentasi Otsu / Threshold",
+                            ],
+                            index=0 if "bin" in primary_file.lower() else 1,
+                        )
+
+                    exp_bytes = ox * oy * oz * bpp
+                    can_create = p_item["size_bytes"] >= exp_bytes
+                    if can_create:
+                        st.markdown(
+                            f'<div class="el-card-subtle">'
+                            f"✅ <b>Auto-Detected 3D Raw Volume:</b> <code>{ox} × {oy} × {oz}</code> voxels "
+                            f"({p_item['size_mb']} MB, {raw_dtype})"
+                            f"</div>",
+                            unsafe_allow_html=True,
+                        )
+                    else:
+                        st.error(
+                            f"File `{primary_file}` ({p_item['size_bytes']:,} B) is smaller than "
+                            f"{ox}×{oy}×{oz}×{bpp} ({exp_bytes:,} B)."
+                        )
+                    orig_dims_tuple = (ox, oy, oz)
+
+                if can_create:
+                    final_proj_name = proj_name_in.strip() or Path(detect["folder"]).name
+                    if st.button("Create Project & Open Step 1 →", type="primary", use_container_width=True):
+                        new_meta = eng.create_project(
+                            projects_root=projects_root,
+                            project_name=final_proj_name,
+                            data_folder=detect["folder"],
+                            input_type=chosen_kind,
+                            orig_dims=orig_dims_tuple,
+                            voxel_um=vox_in,
+                            pore_is_zero=pore_zero_in,
+                            primary_file=primary_file,
+                            secondary_file=secondary_file,
+                            raw_dtype=raw_dtype,
+                            seq_prefix=seq_prefix,
+                            seq_role=seq_role,
+                            raw_single_role=raw_single_role,
+                        )
+                        st.session_state["show_new_project"] = False
+                        st.session_state["active_project_dir"] = new_meta["project_dir"]
+                        st.session_state["view_mode"] = "workspace"
+                        st.session_state["active_step"] = 1
+                        st.rerun()
 
     # --- Recent Projects Grid ---
     st.markdown("<h3 style='margin-top:1.4rem;margin-bottom:0.75rem;'>Recent Projects</h3>", unsafe_allow_html=True)
@@ -1392,20 +1600,20 @@ elif st.session_state["view_mode"] == "workspace":
             st.session_state["active_step"] = s_num
             st.rerun()
 
-    # Subtle gate hint banner if future steps are still locked
+    # Subtle gate hint banner if future steps are still locked (pure HTML, no raw markdown ** or `)
     if gates["max_unlocked"] < 5:
         lock_reasons = {
-            1: "Save a sliced sub-volume & `Data_*.txt` in **Step 1** to unlock **Step 2 (Material)**.",
-            2: "Run Porosity, PSD & GSD analysis in **Step 2** to unlock **Step 3 (Physics Sim)**.",
+            1: "Save a sliced sub-volume &amp; <code>Data_*.txt</code> in <b>Step 1</b> to unlock <b>Step 2 (Material)</b>.",
+            2: "Run Porosity, PSD &amp; GSD analysis in <b>Step 2</b> to unlock <b>Step 3 (Physics Sim)</b>.",
             3: (
-                f"Complete **all 3 physics solvers** in **Step 3** "
-                f"(currently **{gates['solvers']['done_count']}/3 done**: "
+                f"Complete <b>all 3 physics solvers</b> in <b>Step 3</b> "
+                f"(currently <b>{gates['solvers']['done_count']}/3 done</b>: "
                 f"Resistivity {'✓' if gates['solvers']['resistivity'] else '○'}, "
                 f"Elasticity {'✓' if gates['solvers']['elasticity'] else '○'}, "
                 f"Permeability {'✓' if gates['solvers']['permeability'] else '○'}) "
-                f"to unlock **Step 4 (Pore Network)**."
+                f"to unlock <b>Step 4 (Pore Network)</b>."
             ),
-            4: "Extract the 3D Pore Network Model (`.vtk`) in **Step 4** to unlock **Step 5 (Summary & ParaView)**.",
+            4: "Extract the 3D Pore Network Model (<code>.vtk</code>) in <b>Step 4</b> to unlock <b>Step 5 (Summary &amp; ParaView)</b>.",
         }
         st.markdown(
             f'<div class="el-card-subtle">🔓 <b>Workflow Gate:</b> {lock_reasons[gates["max_unlocked"]]}</div>',
@@ -1445,20 +1653,34 @@ elif st.session_state["view_mode"] == "workspace":
                 st.error(f"Primary `.raw` file not found: `{raw_prim_p}`")
 
         if src_ok:
-            # --- Sub-Sample Name & Cube Lock Controls ---
-            cfg_c1, cfg_c2, cfg_c3, cfg_c4 = st.columns([1.5, 1.2, 1.0, 1.0])
+            # --- Sub-Sample Name & Cube Lock Controls (safe for thin stacks like 608x582x3) ---
+            min_orig_axis = max(1, min(orig_nx, orig_ny, orig_nz))
+            is_thin_stack = min_orig_axis < 16
+
+            cfg_c1, cfg_c2, cfg_c3, cfg_c4 = st.columns([1.5, 1.3, 1.0, 1.0])
             target_sub = cfg_c1.text_input("Sub-Sample Name", value=active_sub).strip() or "Sub_01"
-            lock_cube = cfg_c2.checkbox("🔒 Lock Cube (nx = ny = nz)", value=True)
+            lock_cube = cfg_c2.checkbox(
+                "🔒 Lock Cube (nx = ny = nz)",
+                value=not is_thin_stack,
+                key=f"lock_cube_{proj_meta['slug']}",
+                help="Automatically unchecked for thin stacks (min axis < 16) so nx, ny, nz stay within stack bounds.",
+            )
             voxel_um = float(cfg_c3.number_input("Voxel (µm)", 0.05, 200.0, voxel_um, 0.05))
             pore_is_zero = cfg_c4.checkbox("Dark / 0 = Pore", value=pore_is_zero)
 
-            # Quick Presets Bar
-            max_cube = max(16, min(orig_nx, orig_ny, orig_nz))
+            if is_thin_stack:
+                st.caption(
+                    f"Thin stack detected ({orig_nx}×{orig_ny}×{orig_nz}): slicing bounds automatically clamped to "
+                    f"`1..{orig_nx}`, `1..{orig_ny}`, `1..{orig_nz}`."
+                )
+
+            # Quick Presets Bar (always strictly <= orig_nx, orig_ny, orig_nz)
+            max_cube = min(512, min_orig_axis)
             qp1, qp2, qp3, qp4, qp5 = st.columns(5)
             if qp1.button("🎯 Center ROI", use_container_width=True):
-                cur_nx = int(st.session_state.get("s1_nx", min(100, orig_nx)))
-                cur_ny = cur_nx if lock_cube else int(st.session_state.get("s1_ny", min(100, orig_ny)))
-                cur_nz = cur_nx if lock_cube else int(st.session_state.get("s1_nz", min(100, orig_nz)))
+                cur_nx = min(orig_nx, int(st.session_state.get("s1_nx", min(100, orig_nx))))
+                cur_ny = cur_nx if lock_cube else min(orig_ny, int(st.session_state.get("s1_ny", min(100, orig_ny))))
+                cur_nz = cur_nx if lock_cube else min(orig_nz, int(st.session_state.get("s1_nz", min(100, orig_nz))))
                 set_synced_value("s1_x0", max(0, orig_nx - cur_nx) // 2)
                 set_synced_value("s1_y0", max(0, orig_ny - cur_ny) // 2)
                 set_synced_value("s1_z0", max(0, orig_nz - cur_nz) // 2)
@@ -1468,45 +1690,51 @@ elif st.session_state["view_mode"] == "workspace":
                 set_synced_value("s1_y0", 0)
                 set_synced_value("s1_z0", 0)
                 st.rerun()
-            if qp3.button("Preset 100³ (Sub_01)", use_container_width=True):
-                n_p = min(100, max_cube)
-                set_synced_value("s1_cube", n_p)
-                set_synced_value("s1_nx", n_p)
-                set_synced_value("s1_ny", n_p)
-                set_synced_value("s1_nz", n_p)
-                set_synced_value("s1_x0", min(100, max(0, orig_nx - n_p)))
-                set_synced_value("s1_y0", min(100, max(0, orig_ny - n_p)))
-                set_synced_value("s1_z0", min(450, max(0, orig_nz - n_p)) if orig_nz >= 550 else max(0, orig_nz - n_p) // 4)
+            if qp3.button("Preset Sub_01", use_container_width=True):
+                nx_p = min(100, max_cube) if lock_cube else min(100, orig_nx)
+                ny_p = min(100, max_cube) if lock_cube else min(100, orig_ny)
+                nz_p = min(100, max_cube) if lock_cube else min(100, orig_nz)
+                set_synced_value("s1_cube", min(100, max_cube))
+                set_synced_value("s1_nx", nx_p)
+                set_synced_value("s1_ny", ny_p)
+                set_synced_value("s1_nz", nz_p)
+                set_synced_value("s1_x0", min(100, max(0, orig_nx - nx_p)))
+                set_synced_value("s1_y0", min(100, max(0, orig_ny - ny_p)))
+                set_synced_value("s1_z0", min(450, max(0, orig_nz - nz_p)) if orig_nz >= 550 else max(0, orig_nz - nz_p) // 4)
                 st.rerun()
             if qp4.button("Preset Mid (Sub_02)", use_container_width=True):
-                n_p = min(100, max_cube)
-                set_synced_value("s1_cube", n_p)
-                set_synced_value("s1_nx", n_p)
-                set_synced_value("s1_ny", n_p)
-                set_synced_value("s1_nz", n_p)
-                set_synced_value("s1_x0", max(0, orig_nx - n_p) // 2)
-                set_synced_value("s1_y0", max(0, orig_ny - n_p) // 2)
-                set_synced_value("s1_z0", max(0, orig_nz - n_p) // 2)
+                nx_p = min(100, max_cube) if lock_cube else min(100, orig_nx)
+                ny_p = min(100, max_cube) if lock_cube else min(100, orig_ny)
+                nz_p = min(100, max_cube) if lock_cube else min(100, orig_nz)
+                set_synced_value("s1_cube", min(100, max_cube))
+                set_synced_value("s1_nx", nx_p)
+                set_synced_value("s1_ny", ny_p)
+                set_synced_value("s1_nz", nz_p)
+                set_synced_value("s1_x0", max(0, orig_nx - nx_p) // 2)
+                set_synced_value("s1_y0", max(0, orig_ny - ny_p) // 2)
+                set_synced_value("s1_z0", max(0, orig_nz - nz_p) // 2)
                 st.rerun()
             if qp5.button("Preset Upper (Sub_03)", use_container_width=True):
-                n_p = min(100, max_cube)
-                set_synced_value("s1_cube", n_p)
-                set_synced_value("s1_nx", n_p)
-                set_synced_value("s1_ny", n_p)
-                set_synced_value("s1_nz", n_p)
-                set_synced_value("s1_x0", int(max(0, orig_nx - n_p) * 0.75))
-                set_synced_value("s1_y0", int(max(0, orig_ny - n_p) * 0.30))
-                set_synced_value("s1_z0", int(max(0, orig_nz - n_p) * 0.75))
+                nx_p = min(100, max_cube) if lock_cube else min(100, orig_nx)
+                ny_p = min(100, max_cube) if lock_cube else min(100, orig_ny)
+                nz_p = min(100, max_cube) if lock_cube else min(100, orig_nz)
+                set_synced_value("s1_cube", min(100, max_cube))
+                set_synced_value("s1_nx", nx_p)
+                set_synced_value("s1_ny", ny_p)
+                set_synced_value("s1_nz", nz_p)
+                set_synced_value("s1_x0", int(max(0, orig_nx - nx_p) * 0.75))
+                set_synced_value("s1_y0", int(max(0, orig_ny - ny_p) * 0.30))
+                set_synced_value("s1_z0", int(max(0, orig_nz - nz_p) * 0.75))
                 st.rerun()
 
-            # --- Dual Synced Slider + Number Input for Sub-Volume Size (nx, ny, nz) ---
+            # --- Dual Synced Slider + Number Input for Sub-Volume Size (nx, ny, nz; min_val=1, max<=orig) ---
             st.markdown("<div style='margin-top:0.55rem;'></div>", unsafe_allow_html=True)
             if lock_cube:
                 cube_val = synced_slider_number(
                     "Sub-Volume Cube Size N (nx = ny = nz)",
                     base_key="s1_cube",
-                    min_val=16,
-                    max_val=min(512, max_cube),
+                    min_val=1,
+                    max_val=max_cube,
                     default_val=min(100, max_cube),
                     step=1,
                 )
@@ -1520,7 +1748,7 @@ elif st.session_state["view_mode"] == "workspace":
                     sub_nx = synced_slider_number(
                         "Size nx (X voxels)",
                         base_key="s1_nx",
-                        min_val=16,
+                        min_val=1,
                         max_val=min(512, orig_nx),
                         default_val=min(100, orig_nx),
                     )
@@ -1528,7 +1756,7 @@ elif st.session_state["view_mode"] == "workspace":
                     sub_ny = synced_slider_number(
                         "Size ny (Y voxels)",
                         base_key="s1_ny",
-                        min_val=16,
+                        min_val=1,
                         max_val=min(512, orig_ny),
                         default_val=min(100, orig_ny),
                     )
@@ -1536,7 +1764,7 @@ elif st.session_state["view_mode"] == "workspace":
                     sub_nz = synced_slider_number(
                         "Size nz (Z slices)",
                         base_key="s1_nz",
-                        min_val=16,
+                        min_val=1,
                         max_val=min(512, orig_nz),
                         default_val=min(100, orig_nz),
                     )
@@ -1707,7 +1935,7 @@ elif st.session_state["view_mode"] == "workspace":
 
             # Octave `m3phase` Phase Encoding Configuration
             st.markdown("#### Octave `m3phase` & NIST Fortran Phase Encoding")
-            m3c1, m3c2, m3c3 = st.columns([1.8, 1.1, 1.3])
+            m3c1, m3c2, m3c3 = st.columns([2.2, 1.0, 1.3])
             m3_options = [
                 "2-Phase NIST Standard (1 = Matrix, 2 = Pore)",
                 "2-Phase Inverted (1 = Pore, 2 = Matrix)",
@@ -1745,8 +1973,12 @@ elif st.session_state["view_mode"] == "workspace":
                 custom_thresholds=custom_t12,
             )
 
-            # Live Slice & Phase Fraction Preview
-            slice_idx = st.slider("Local Preview Z-Slice", 0, sub_nz - 1, sub_nz // 2)
+            # Live Slice & Phase Fraction Preview (safe when sub_nz == 1)
+            slice_idx = (
+                0
+                if sub_nz <= 1
+                else st.slider("Local Preview Z-Slice", 0, sub_nz - 1, sub_nz // 2)
+            )
             pm_cols = st.columns(m3_stats["nphase"] + 2)
             pm_cols[0].metric("Active Porosity (φ)", f"{phi_bin:.2f} %")
             pm_cols[1].metric("Phase Count", f"{m3_stats['nphase']}-Phase")
@@ -1962,9 +2194,9 @@ elif st.session_state["view_mode"] == "workspace":
         sol_st = gates["solvers"]
         chk1, chk2, chk3 = st.columns(3)
         for col_c, title_c, done_c in (
-            (chk1, "1. Resistivity FEM (`amodel.f`)", sol_st["resistivity"]),
-            (chk2, "2. Garboczi Elasticity (`elas3d_mpi.f`)", sol_st["elasticity"]),
-            (chk3, "3. LBM Permeability (`Palabos 3D`)", sol_st["permeability"]),
+            (chk1, "1. Resistivity FEM (<code>amodel.f</code>)", sol_st["resistivity"]),
+            (chk2, "2. Garboczi Elasticity (<code>elas3d_mpi.f</code>)", sol_st["elasticity"]),
+            (chk3, "3. LBM Permeability (<code>Palabos 3D</code>)", sol_st["permeability"]),
         ):
             icon_c = "✅ Completed" if done_c else "⏳ Pending"
             pill_cls = "el-pill el-pill-done" if done_c else "el-pill"
