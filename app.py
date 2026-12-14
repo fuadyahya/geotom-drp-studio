@@ -12,7 +12,9 @@ Open in browser:
 from __future__ import annotations
 
 import contextlib
+import html as _html
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -638,14 +640,33 @@ def inject_theme_css(theme: str) -> None:
             line-height: 1.45;
         }}
 
-        /* Completion Alarm Banner */
-        .drp-alarm-banner {{
-            background: var(--bg-card);
-            border: 2px solid var(--btn-pri-bg);
-            border-radius: 14px;
-            padding: 0.95rem 1.2rem;
-            margin-bottom: 0.9rem;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.10);
+        /* Completion Modal (@st.dialog) matching ElevenLabs Light & Dark Themes */
+        [data-testid="stDialog"] [role="dialog"],
+        div[role="dialog"] {{
+            background-color: var(--bg-card) !important;
+            color: var(--text-main) !important;
+            border: 1px solid var(--border-strong) !important;
+            border-radius: 16px !important;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.25) !important;
+        }}
+        [data-testid="stDialog"] [role="dialog"] h1,
+        [data-testid="stDialog"] [role="dialog"] h2,
+        [data-testid="stDialog"] [role="dialog"] h3,
+        [data-testid="stDialog"] [role="dialog"] p,
+        [data-testid="stDialog"] [role="dialog"] span,
+        [data-testid="stDialog"] [role="dialog"] div {{
+            color: var(--text-main);
+        }}
+        [data-testid="stDialog"] button[aria-label="Close"] svg {{
+            fill: var(--text-main) !important;
+            color: var(--text-main) !important;
+        }}
+        .drp-modal-summary {{
+            background: var(--bg-subtle);
+            border: 1px solid var(--border-soft);
+            border-radius: 12px;
+            padding: 0.9rem 1.05rem;
+            margin: 0.35rem 0 0.9rem 0;
         }}
         </style>
         """,
@@ -662,16 +683,24 @@ inject_theme_css(st.session_state["theme"])
 loading_overlay_slot = st.empty()
 
 
+def _format_inline_code_html(text: str) -> str:
+    """Escapes HTML and converts inline backticks `foo` into styled <code>foo</code> chips."""
+    safe = _html.escape(str(text or ""))
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", safe)
+
+
 @contextlib.contextmanager
 def circular_loading_popup(title: str, detail: str = "Running computation on WSL2..."):
     """Theme-aware full-screen modal overlay with animated circular spinner."""
+    title_html = _format_inline_code_html(title)
+    detail_html = _format_inline_code_html(detail)
     loading_overlay_slot.markdown(
         f"""
         <div class="drp-loading-backdrop">
             <div class="drp-loading-modal">
                 <div class="drp-circle-spinner"></div>
-                <div class="drp-loading-title">{title}</div>
-                <div class="drp-loading-detail">{detail}</div>
+                <div class="drp-loading-title">{title_html}</div>
+                <div class="drp-loading-detail">{detail_html}</div>
             </div>
         </div>
         """,
@@ -694,91 +723,119 @@ def _dismiss_alarm_callback() -> None:
     st.session_state["alarm_active"] = False
 
 
-def render_alarm_banner(slot: Any) -> None:
-    if not st.session_state.get("alarm_active", False):
-        return
+def _render_completion_modal_body() -> None:
+    """Renders completion summary, continuous Web Audio 'beep-beep', and OK — Stop Alarm button."""
     nonce = st.session_state.get("alarm_nonce", 1)
-    title = st.session_state.get("alarm_title", "Process Complete")
-    msg = st.session_state.get("alarm_msg", "")
+    title_html = _format_inline_code_html(st.session_state.get("alarm_title", "Process Completed"))
+    msg_html = _format_inline_code_html(st.session_state.get("alarm_msg", ""))
 
-    with slot:
-        st.markdown(
-            f"""
-            <div class="drp-alarm-banner">
-                <div style="font-weight:700;font-size:1.0rem;letter-spacing:-0.01em;">
-                    🔔 {title}
-                </div>
-                <div style="font-size:0.88rem;margin-top:0.2rem;color:var(--text-muted);">
-                    {msg}
-                </div>
-                <div style="font-size:0.76rem;margin-top:0.25rem;color:var(--text-muted);">
-                    Continuous <b>beep-beep</b> audio alarm repeats every 1.5s until you click <b>OK — Stop Alarm</b>.
-                </div>
+    st.markdown(
+        f"""
+        <div class="drp-modal-summary">
+            <div style="font-weight:700;font-size:1.02rem;letter-spacing:-0.01em;margin-bottom:0.35rem;">
+                🔔 {title_html}
             </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        st.button(
-            "🔕 OK — Stop Alarm",
-            key=f"btn_stop_alarm_{nonce}",
-            type="primary",
-            use_container_width=True,
-            on_click=_dismiss_alarm_callback,
-        )
-        components.html(
-            f"""
-            <script>
-            (function() {{
-                const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                if (!AudioCtx) return;
-                const ctx = new AudioCtx();
+            <div style="font-size:0.9rem;line-height:1.5;color:var(--text-main);">
+                {msg_html}
+            </div>
+        </div>
+        <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:0.85rem;">
+            Continuous <b>beep-beep</b> audio alert plays every 1.5 seconds until you click <b>OK — Stop Alarm</b> or close this window.
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-                function singleTone(freq, startOffset, duration, peakGain) {{
-                    const osc = ctx.createOscillator();
-                    const gain = ctx.createGain();
-                    osc.type = "sine";
-                    osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
-                    gain.gain.setValueAtTime(0.0001, ctx.currentTime + startOffset);
-                    gain.gain.exponentialRampToValueAtTime(peakGain, ctx.currentTime + startOffset + 0.015);
-                    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + startOffset + duration);
-                    osc.connect(gain);
-                    gain.connect(ctx.destination);
-                    osc.start(ctx.currentTime + startOffset);
-                    osc.stop(ctx.currentTime + startOffset + duration + 0.02);
+    components.html(
+        f"""
+        <script>
+        (function() {{
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+            let stopped = false;
+
+            function singleTone(freq, startOffset, duration, peakGain) {{
+                if (stopped) return;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = "sine";
+                osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
+                gain.gain.setValueAtTime(0.0001, ctx.currentTime + startOffset);
+                gain.gain.exponentialRampToValueAtTime(peakGain, ctx.currentTime + startOffset + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + startOffset + duration);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(ctx.currentTime + startOffset);
+                osc.stop(ctx.currentTime + startOffset + duration + 0.02);
+            }}
+
+            function playBeepBeep() {{
+                if (stopped) return;
+                if (ctx.state === "suspended") {{
+                    ctx.resume().catch(() => {{}});
                 }}
+                singleTone(880, 0.00, 0.13, 0.22);
+                singleTone(1046.5, 0.19, 0.15, 0.24);
+            }}
 
-                function playBeepBeep() {{
-                    if (ctx.state === "suspended") {{
-                        ctx.resume().catch(() => {{}});
-                    }}
-                    singleTone(880, 0.00, 0.13, 0.22);
-                    singleTone(1046.5, 0.19, 0.15, 0.24);
+            function cleanup() {{
+                if (stopped) return;
+                stopped = true;
+                clearInterval(timerId);
+                try {{ ctx.close(); }} catch (e) {{}}
+            }}
+
+            try {{
+                if (window.parent && window.parent.document) {{
+                    window.parent.document.addEventListener("pointerdown", function unlock() {{
+                        if (!stopped && ctx.state === "suspended") ctx.resume();
+                    }}, {{ once: true }});
                 }}
+            }} catch (e) {{}}
 
-                try {{
-                    if (window.parent && window.parent.document) {{
-                        window.parent.document.addEventListener("pointerdown", function unlock() {{
-                            if (ctx.state === "suspended") ctx.resume();
-                        }}, {{ once: true }});
-                    }}
-                }} catch (e) {{}}
+            playBeepBeep();
+            const timerId = setInterval(playBeepBeep, 1500);
 
-                playBeepBeep();
-                const timerId = setInterval(playBeepBeep, 1500);
+            window.addEventListener("pagehide", cleanup);
+            window.addEventListener("beforeunload", cleanup);
+            window.addEventListener("unload", cleanup);
+        }})();
+        // nonce={nonce}
+        </script>
+        """,
+        height=0,
+    )
 
-                function cleanup() {{
-                    clearInterval(timerId);
-                    try {{ ctx.close(); }} catch (e) {{}}
-                }}
-                window.addEventListener("pagehide", cleanup);
-                window.addEventListener("beforeunload", cleanup);
-                window.addEventListener("unload", cleanup);
-            }})();
-            // nonce={nonce}
-            </script>
-            """,
-            height=0,
-        )
+    if st.button(
+        "✅ OK — Stop Alarm",
+        key=f"btn_stop_alarm_modal_{nonce}",
+        type="primary",
+        use_container_width=True,
+    ):
+        st.session_state["alarm_active"] = False
+        st.rerun()
+
+
+if hasattr(st, "dialog"):
+    try:
+        @st.dialog("Process Completed", on_dismiss=_dismiss_alarm_callback)
+        def _show_completion_dialog() -> None:
+            _render_completion_modal_body()
+    except TypeError:
+        @st.dialog("Process Completed")
+        def _show_completion_dialog() -> None:
+            _render_completion_modal_body()
+else:
+    def _show_completion_dialog() -> None:
+        with st.container(border=True):
+            _render_completion_modal_body()
+
+
+def maybe_open_completion_modal() -> None:
+    """Automatically opens the centered completion modal pop-up when alarm_active is True."""
+    if st.session_state.get("alarm_active", False):
+        _show_completion_dialog()
 
 
 def style_plot_axes(fig: plt.Figure, axes_list: list[Any], theme: str | None = None) -> None:
@@ -1195,9 +1252,6 @@ with hdr_right:
 
 st.markdown("<hr style='border:none;border-top:1px solid var(--border-soft);margin:0.55rem 0 1.2rem 0;'>", unsafe_allow_html=True)
 
-# Pre-allocated slot right under header for completion alarm banner
-alarm_banner_slot = st.container()
-
 
 # ===========================================================================
 # VIEW 1: SOLVER SETTINGS
@@ -1270,10 +1324,28 @@ elif st.session_state["view_mode"] == "home":
             st.subheader("Create New DRP Project")
 
             candidates = eng.list_candidate_data_folders()
+            # Apply pending Browse/Dropdown selections BEFORE instantiating text_input widgets
+            if "_pending_np_folder" in st.session_state:
+                pend_f = st.session_state.pop("_pending_np_folder")
+                st.session_state["np_folder"] = pend_f
+                st.session_state["np_folder_input"] = pend_f
+            if "_pending_np_name" in st.session_state:
+                pend_n = st.session_state.pop("_pending_np_name")
+                st.session_state["np_name"] = pend_n
+
             if "np_folder" not in st.session_state:
-                st.session_state["np_folder"] = candidates[0] if candidates else ""
+                default_f = candidates[0] if candidates else ""
+                st.session_state["np_folder"] = default_f
+                st.session_state["np_folder_input"] = default_f
+            if "np_folder_input" not in st.session_state:
+                st.session_state["np_folder_input"] = st.session_state["np_folder"]
             if "np_name" not in st.session_state:
                 st.session_state["np_name"] = ""
+
+            def _sync_manual_folder() -> None:
+                norm = eng.windows_to_wsl_path(st.session_state.get("np_folder_input", ""))
+                st.session_state["np_folder"] = norm
+                st.session_state["np_folder_input"] = norm
 
             np_col1, np_col2 = st.columns([1.4, 2.2])
             proj_name_in = np_col1.text_input(
@@ -1289,32 +1361,37 @@ elif st.session_state["view_mode"] == "home":
                 )
                 fb_c1, fb_c2 = st.columns([1.25, 2.15])
                 if fb_c1.button("📁 Browse Folder", type="secondary", use_container_width=True):
-                    picked_wsl, pick_err = eng.pick_folder_windows_dialog(st.session_state.get("np_folder", ""))
+                    picked_wsl, pick_err = eng.pick_folder_windows_dialog(
+                        st.session_state.get("np_folder", ""),
+                        timeout_sec=120,
+                    )
                     if pick_err:
                         st.warning(pick_err)
                     elif picked_wsl:
-                        st.session_state["np_folder"] = picked_wsl
+                        st.session_state["_pending_np_folder"] = picked_wsl
                         if not st.session_state.get("np_name", "").strip():
-                            st.session_state["np_name"] = Path(picked_wsl).name
+                            st.session_state["_pending_np_name"] = Path(picked_wsl).name
                         st.rerun()
 
-                manual_folder = fb_c2.text_input(
+                fb_c2.text_input(
                     "Folder Path (Windows D:\\... or WSL2 /mnt/...)",
-                    value=st.session_state.get("np_folder", ""),
+                    key="np_folder_input",
+                    on_change=_sync_manual_folder,
                     placeholder="/mnt/d/Geotom/UAS_Kirby or D:\\Geotom\\Recon_kering",
                     label_visibility="collapsed",
                 )
-                norm_folder = eng.windows_to_wsl_path(manual_folder)
-                if norm_folder != st.session_state.get("np_folder", ""):
-                    st.session_state["np_folder"] = norm_folder
+                # Ensure live typed path is normalized immediately as well
+                cur_typed_norm = eng.windows_to_wsl_path(st.session_state.get("np_folder_input", ""))
+                if cur_typed_norm != st.session_state.get("np_folder", ""):
+                    st.session_state["np_folder"] = cur_typed_norm
 
             if candidates:
                 with st.expander("Or pick from detected local dataset folders (Fallback Browser)", expanded=False):
                     picked_cand = st.selectbox("Detected Rock Data Folders", options=candidates)
                     if st.button("Use Selected Subfolder", type="secondary"):
-                        st.session_state["np_folder"] = picked_cand
+                        st.session_state["_pending_np_folder"] = picked_cand
                         if not st.session_state.get("np_name", "").strip():
-                            st.session_state["np_name"] = Path(picked_cand).name
+                            st.session_state["_pending_np_name"] = Path(picked_cand).name
                         st.rerun()
 
             # Auto-Scan Selected Folder
@@ -2733,6 +2810,6 @@ elif st.session_state["view_mode"] == "workspace":
 
 
 # ---------------------------------------------------------------------------
-# Render Active Completion Alarm & Web Audio Continuous Beep-Beep Loop
+# Open Centered Completion Modal (@st.dialog) with Continuous Beep-Beep Alarm
 # ---------------------------------------------------------------------------
-render_alarm_banner(alarm_banner_slot)
+maybe_open_completion_modal()

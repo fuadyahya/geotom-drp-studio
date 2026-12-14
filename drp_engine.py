@@ -188,10 +188,17 @@ def find_powershell_exe() -> str | None:
     return None
 
 
-def pick_folder_windows_dialog(initial_dir: str = "") -> tuple[str | None, str | None]:
+def pick_folder_windows_dialog(initial_dir: str = "", timeout_sec: int = 120) -> tuple[str | None, str | None]:
     """
-    Opens a native Windows FolderBrowserDialog from WSL2 via `powershell.exe -NoProfile -STA`
-    and returns `(selected_wsl_path, error_message)`.
+    Opens the modern Windows File Explorer folder picker from WSL2 via
+    `powershell.exe -NoProfile -STA` using `System.Windows.Forms.OpenFileDialog`
+    (`ValidateNames=$false`, `CheckFileExists=$false`, `CheckPathExists=$true`,
+    `FileName='Pilih Folder Ini'`) attached to a TopMost hidden owner form so it
+    always surfaces in front of the browser.
+
+    Converts the selected Windows path (`D:\\...` or `\\\\wsl.localhost\\...`)
+    to a WSL2 path via `wslpath -u` (with pure-Python fallback) and returns
+    `(selected_wsl_path, error_message)`.
     """
     ps_exe = find_powershell_exe()
     if not ps_exe:
@@ -199,19 +206,43 @@ def pick_folder_windows_dialog(initial_dir: str = "") -> tuple[str | None, str |
 
     win_seed = wsl_to_windows_path(initial_dir) if initial_dir else ""
     seed_escaped = win_seed.replace("'", "''")
+    init_dir_clause = (
+        f"if (Test-Path -LiteralPath '{seed_escaped}') {{ $dlg.InitialDirectory = '{seed_escaped}' }}; "
+        if seed_escaped
+        else ""
+    )
+
     ps_script = (
         "Add-Type -AssemblyName System.Windows.Forms; "
         "[System.Windows.Forms.Application]::EnableVisualStyles(); "
-        "$f = New-Object System.Windows.Forms.Form -Property @{TopMost=$true; Width=1; Height=1; ShowInTaskbar=$false; Opacity=0}; "
-        "$f.Show(); $f.Activate(); "
-        "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
-        "$d.Description = 'Geotom DRP Studio v3.0 — Pilih Folder Data Batuan (.raw atau BMP/TIFF Sequence)'; "
-        "$d.ShowNewFolderButton = $false; "
-        + (f"if (Test-Path '{seed_escaped}') {{ $d.SelectedPath = '{seed_escaped}' }}; " if seed_escaped else "")
-        + "$res = $d.ShowDialog($f); "
-        "$f.Close(); $f.Dispose(); "
-        "if ($res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.SelectedPath }"
+        "$owner = New-Object System.Windows.Forms.Form; "
+        "$owner.TopMost = $true; "
+        "$owner.StartPosition = 'CenterScreen'; "
+        "$owner.ShowInTaskbar = $false; "
+        "$owner.Width = 1; "
+        "$owner.Height = 1; "
+        "$owner.Opacity = 0; "
+        "$owner.Show(); "
+        "$owner.Activate(); "
+        "$dlg = New-Object System.Windows.Forms.OpenFileDialog; "
+        "$dlg.Title = 'Geotom DRP Studio v3.0 — Pilih Folder Data Batuan (.raw / BMP / TIFF)'; "
+        "$dlg.ValidateNames = $false; "
+        "$dlg.CheckFileExists = $false; "
+        "$dlg.CheckPathExists = $true; "
+        "$dlg.FileName = 'Pilih Folder Ini'; "
+        "$dlg.Filter = 'All Files (*.*)|*.*'; "
+        + init_dir_clause
+        + "$res = $dlg.ShowDialog($owner); "
+        "$owner.Close(); "
+        "$owner.Dispose(); "
+        "if ($res -eq [System.Windows.Forms.DialogResult]::OK) { "
+        "  $sel = $dlg.FileName; "
+        "  if (Test-Path -LiteralPath $sel -PathType Container) { $folder = $sel } "
+        "  else { $folder = [System.IO.Path]::GetDirectoryName($sel) }; "
+        "  if ($folder) { Write-Output $folder } "
+        "}"
     )
+
     try:
         proc = subprocess.run(
             [ps_exe, "-NoProfile", "-STA", "-Command", ps_script],
@@ -219,19 +250,17 @@ def pick_folder_windows_dialog(initial_dir: str = "") -> tuple[str | None, str |
             stderr=subprocess.PIPE,
             text=True,
             errors="replace",
-            timeout=180,
+            timeout=int(timeout_sec),
         )
     except subprocess.TimeoutExpired:
-        return None, "Dialog pemilihan folder habis waktu (timeout)."
+        return None, f"Dialog pemilihan folder melewati batas waktu ({timeout_sec} detik)."
     except Exception as exc:
-        return None, f"Gagal membuka dialog Windows: {exc}"
+        return None, f"Gagal membuka Windows File Explorer: {exc}"
 
-    chosen = (proc.stdout or "").strip().splitlines()
-    if not chosen:
+    lines = [ln.strip() for ln in (proc.stdout or "").splitlines() if ln.strip()]
+    if not lines:
         return None, None  # User clicked Cancel
-    win_selected = chosen[-1].strip()
-    if not win_selected:
-        return None, None
+    win_selected = lines[-1]
     return windows_to_wsl_path(win_selected), None
 
 
