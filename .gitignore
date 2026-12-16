@@ -3,11 +3,12 @@
 *.vti
 *.vtk
 
-# Compiled Fortran / C++ solver binaries & object files
+# Compiled Fortran / C++ solver binaries, build dirs & object files
 *.out
 *.o
 *.exe
 a.out
+solvers/palabos/
 
 # Local simulation outputs, user projects & local settings
 workspace/

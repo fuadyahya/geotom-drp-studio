@@ -368,11 +368,16 @@ def auto_detect_palabos(base_dir: str | Path | None = None) -> str:
     # 2. Fast standard locations in $HOME and repo solvers/
     home = Path.home()
     quick_candidates = [
-        home / "palabos" / "examples" / "tutorial" / "permeability" / "permeability",
         home / "palabos" / "examples" / "showCases" / "permeability" / "permeability",
+        home / "palabos" / "examples" / "tutorial" / "permeability" / "permeability",
     ]
     if base_dir is not None:
-        quick_candidates.append(Path(base_dir) / "solvers" / "permeability")
+        bd = Path(base_dir)
+        quick_candidates.extend([
+            bd / "solvers" / "permeability",
+            bd / "solvers" / "palabos" / "examples" / "showCases" / "permeability" / "permeability",
+            bd / "solvers" / "palabos" / "examples" / "tutorial" / "permeability" / "permeability",
+        ])
 
     for cand in quick_candidates:
         if _is_valid_binary(cand):
@@ -404,6 +409,93 @@ def auto_detect_palabos(base_dir: str | Path | None = None) -> str:
             pass
 
     return ""
+
+
+def install_and_compile_palabos(
+    base_dir: str | Path | None = None,
+    install_dir: str | Path | None = None,
+) -> tuple[bool, str, str]:
+    """
+    1-click WSL2 Palabos auto-installer & compiler:
+      1. Returns immediately if an executable Palabos `permeability` binary already exists.
+      2. Clones `https://gitlab.com/unigespc/palabos.git` (shallow `--depth 1`) to `~/palabos` if absent.
+      3. Compiles `permeability` with `make -j$(nproc)` (supporting both Makefile and CMakeLists.txt
+         across `examples/showCases/permeability` and `examples/tutorial/permeability`).
+    Returns `(success, binary_path, combined_log)`.
+    """
+    logs: list[str] = []
+
+    existing = auto_detect_palabos(base_dir)
+    if existing and Path(existing).is_file():
+        logs.append(f"[INFO] Existing Palabos binary detected: {existing}")
+        return True, existing, "\n".join(logs)
+
+    pal_dir = Path(install_dir) if install_dir is not None else (Path.home() / "palabos")
+    nproc = str(max(1, os.cpu_count() or 2))
+
+    if not pal_dir.exists():
+        if not shutil.which("git"):
+            return False, "", "[ERROR] `git` is not installed. Run `bash setup_wsl.sh` first."
+        logs.append(f"[1/2] Cloning Palabos to {pal_dir} ...")
+        rc_clone, out_clone = run_cmd(
+            ["git", "clone", "--depth", "1", "https://gitlab.com/unigespc/palabos.git", str(pal_dir)],
+            pal_dir.parent,
+        )
+        logs.append(out_clone)
+        if rc_clone != 0:
+            return False, "", "\n".join(logs)
+    else:
+        logs.append(f"[1/2] Using existing Palabos source directory: {pal_dir}")
+
+    perm_dir: Path | None = None
+    for rel in ("examples/showCases/permeability", "examples/tutorial/permeability"):
+        cand_dir = pal_dir / rel
+        if cand_dir.is_dir():
+            perm_dir = cand_dir
+            break
+
+    if perm_dir is None:
+        logs.append(f"[ERROR] Permeability example directory not found inside {pal_dir}.")
+        return False, "", "\n".join(logs)
+
+    logs.append(f"[2/2] Compiling Palabos permeability in {perm_dir} (-j{nproc}) ...")
+    if (perm_dir / "Makefile").is_file():
+        rc_build, out_build = run_cmd(["make", f"-j{nproc}"], perm_dir)
+        logs.append(out_build)
+        if rc_build != 0:
+            logs.append("[HINT] Ensure build-essential & openmpi are installed (`bash setup_wsl.sh`).")
+            return False, "", "\n".join(logs)
+    elif (perm_dir / "CMakeLists.txt").is_file():
+        if not shutil.which("cmake"):
+            logs.append("[ERROR] `cmake` is not installed. Run `bash setup_wsl.sh` first.")
+            return False, "", "\n".join(logs)
+        bdir = perm_dir / "build"
+        bdir.mkdir(exist_ok=True)
+        rc_cfg, out_cfg = run_cmd(["cmake", "-DCMAKE_BUILD_TYPE=Release", ".."], bdir)
+        logs.append(out_cfg)
+        if rc_cfg != 0:
+            logs.append("[HINT] Ensure `cmake`, `libopenmpi-dev`, and `libtbb-dev` are installed (`bash setup_wsl.sh`).")
+            return False, "", "\n".join(logs)
+        rc_mk, out_mk = run_cmd(["make", f"-j{nproc}"], bdir)
+        logs.append(out_mk)
+        if rc_mk != 0:
+            return False, "", "\n".join(logs)
+    else:
+        logs.append(f"[ERROR] Neither Makefile nor CMakeLists.txt found in {perm_dir}.")
+        return False, "", "\n".join(logs)
+
+    for bin_cand in (perm_dir / "permeability", perm_dir / "build" / "permeability"):
+        if bin_cand.is_file():
+            logs.append(f"[SUCCESS] Compiled Palabos binary ready at: {bin_cand}")
+            return True, str(bin_cand), "\n".join(logs)
+
+    detected = auto_detect_palabos(base_dir)
+    if detected:
+        logs.append(f"[SUCCESS] Compiled Palabos binary ready at: {detected}")
+        return True, detected, "\n".join(logs)
+
+    logs.append("[ERROR] Build exited with 0, but `permeability` binary was not found.")
+    return False, "", "\n".join(logs)
 
 
 def check_solver_environment(

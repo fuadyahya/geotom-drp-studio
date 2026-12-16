@@ -1332,9 +1332,17 @@ if st.session_state["view_mode"] == "settings":
                 st.session_state["_pending_set_elas"] = picked
                 st.rerun()
 
-        # 4. Compiled Palabos Permeability Binary
+        # 4. Compiled Palabos Permeability Binary (+ 1-Click Auto-Install when Missing)
         st.markdown("<div style='font-size:0.86rem;font-weight:600;margin:0.55rem 0 0.2rem 0;'>Compiled Palabos <code>permeability</code> Binary</div>", unsafe_allow_html=True)
-        pl_c1, pl_c2, pl_c3 = st.columns([2.5, 0.9, 0.9])
+        cur_pal_path = eng.windows_to_wsl_path(st.session_state.get("set_palabos_in", ""))
+        pal_is_missing = not (bool(cur_pal_path) and Path(cur_pal_path).is_file())
+
+        if pal_is_missing:
+            pl_c1, pl_c2, pl_c3, pl_c4 = st.columns([2.1, 0.85, 0.85, 1.45])
+        else:
+            pl_c1, pl_c2, pl_c3 = st.columns([2.5, 0.9, 0.9])
+            pl_c4 = None
+
         s_pal = pl_c1.text_input(
             "Palabos binary",
             key="set_palabos_in",
@@ -1360,6 +1368,43 @@ if st.session_state["view_mode"] == "settings":
                 st.rerun()
             else:
                 st.warning("Binary Palabos `permeability` tidak ditemukan di `$HOME/palabos`, `/mnt/*/palabos`, maupun PATH.")
+
+        if pl_c4 is not None:
+            if pl_c4.button(
+                "⚡ Auto-Install & Compile Palabos (WSL2)",
+                key="btn_install_palabos",
+                type="primary",
+                use_container_width=True,
+            ):
+                with circular_loading_popup(
+                    "Installing & Compiling Palabos 3D (WSL2)",
+                    "Running `git clone --depth 1 https://gitlab.com/unigespc/palabos.git ~/palabos` and `make -j$(nproc)` (may take 1–3 minutes)...",
+                ):
+                    ok_inst, bin_path_inst, log_inst = eng.install_and_compile_palabos(base_dir=BASE_DIR)
+                st.session_state["palabos_install_log"] = log_inst
+                if ok_inst and bin_path_inst:
+                    st.session_state["_pending_set_palabos"] = bin_path_inst
+                    eng.save_studio_settings(
+                        SETTINGS_FILE,
+                        {
+                            "projects_root": eng.windows_to_wsl_path(s_proot) or str(BASE_DIR / "projects"),
+                            "amodel_tpl": eng.windows_to_wsl_path(s_amodel) or str(BASE_DIR / "solvers" / "amodel.f"),
+                            "elas_tpl": eng.windows_to_wsl_path(s_elas) or str(BASE_DIR / "solvers" / "elas3d_mpi.f"),
+                            "palabos_bin": bin_path_inst,
+                            "n_cores": n_cores,
+                        },
+                    )
+                    trigger_completion_alarm(
+                        "Palabos 3D Auto-Install Complete",
+                        f"Binary `permeability` compiled and configured at `{bin_path_inst}`. Status is now Ready!",
+                    )
+                    st.rerun()
+                else:
+                    st.error("Auto-install/compile Palabos gagal. Lihat log build di bawah (atau jalankan `bash setup_wsl.sh`).")
+
+        if st.session_state.get("palabos_install_log"):
+            with st.expander("📋 Palabos Auto-Install Build Log", expanded=pal_is_missing):
+                st.code(st.session_state["palabos_install_log"][-6000:])
 
         s_cores = int(st.slider("MPI CPU Cores (`mpirun -np`)", min_value=1, max_value=16, value=n_cores))
 
