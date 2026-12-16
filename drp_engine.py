@@ -264,10 +264,185 @@ def pick_folder_windows_dialog(initial_dir: str = "", timeout_sec: int = 120) ->
     return windows_to_wsl_path(win_selected), None
 
 
+def pick_file_windows_dialog(
+    title: str = "Geotom DRP Studio — Pilih File Solver",
+    initial_dir: str = "",
+    file_filter: str = "All Files (*.*)|*.*",
+    timeout_sec: int = 120,
+) -> tuple[str | None, str | None]:
+    """
+    Opens the modern Windows File Explorer file picker from WSL2 via
+    `powershell.exe -NoProfile -STA` with a TopMost CenterScreen hidden owner form
+    and automatically converts the selected path to WSL2 via `wslpath -u`.
+    """
+    ps_exe = find_powershell_exe()
+    if not ps_exe:
+        return None, "powershell.exe tidak ditemukan di environment ini. Silakan ketik path WSL2 secara manual."
+
+    title_esc = title.replace("'", "''")
+    filter_esc = file_filter.replace("'", "''")
+    seed_dir = initial_dir
+    if seed_dir and Path(seed_dir).is_file():
+        seed_dir = str(Path(seed_dir).parent)
+    win_seed = wsl_to_windows_path(seed_dir) if seed_dir else ""
+    seed_esc = win_seed.replace("'", "''")
+    init_dir_clause = (
+        f"if (Test-Path -LiteralPath '{seed_esc}') {{ $dlg.InitialDirectory = '{seed_esc}' }}; "
+        if seed_esc
+        else ""
+    )
+
+    ps_script = (
+        "Add-Type -AssemblyName System.Windows.Forms; "
+        "[System.Windows.Forms.Application]::EnableVisualStyles(); "
+        "$owner = New-Object System.Windows.Forms.Form; "
+        "$owner.TopMost = $true; "
+        "$owner.StartPosition = 'CenterScreen'; "
+        "$owner.ShowInTaskbar = $false; "
+        "$owner.Width = 1; "
+        "$owner.Height = 1; "
+        "$owner.Opacity = 0; "
+        "$owner.Show(); "
+        "$owner.Activate(); "
+        "$dlg = New-Object System.Windows.Forms.OpenFileDialog; "
+        f"$dlg.Title = '{title_esc}'; "
+        "$dlg.ValidateNames = $true; "
+        "$dlg.CheckFileExists = $true; "
+        "$dlg.CheckPathExists = $true; "
+        f"$dlg.Filter = '{filter_esc}'; "
+        + init_dir_clause
+        + "$res = $dlg.ShowDialog($owner); "
+        "$owner.Close(); "
+        "$owner.Dispose(); "
+        "if ($res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.FileName }"
+    )
+
+    try:
+        proc = subprocess.run(
+            [ps_exe, "-NoProfile", "-STA", "-Command", ps_script],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            errors="replace",
+            timeout=int(timeout_sec),
+        )
+    except subprocess.TimeoutExpired:
+        return None, f"Dialog pemilihan file melewati batas waktu ({timeout_sec} detik)."
+    except Exception as exc:
+        return None, f"Gagal membuka Windows File Explorer: {exc}"
+
+    lines = [ln.strip() for ln in (proc.stdout or "").splitlines() if ln.strip()]
+    if not lines:
+        return None, None  # User clicked Cancel
+    return windows_to_wsl_path(lines[-1]), None
+
+
+def auto_detect_palabos(base_dir: str | Path | None = None) -> str:
+    """
+    Portable multi-laptop auto-detector for a compiled Palabos `permeability` binary.
+    Checks in fast priority order:
+      1. `shutil.which("permeability")` in PATH
+      2. `$HOME/palabos/examples/tutorial/permeability/permeability` & `$HOME/palabos*` recursive scan
+      3. `<base_dir>/solvers/permeability` (if bundled/placed locally)
+      4. `/mnt/*/palabos*` recursive scan (only descending into `palabos*` folders, never full C:\\ scan)
+    """
+    def _is_valid_binary(p: Path) -> bool:
+        try:
+            if not p.is_file():
+                return False
+            if p.suffix.lower() in {".cpp", ".cc", ".c", ".h", ".hh", ".hpp", ".o", ".txt", ".md", ".py", ".sh", ".makefile"}:
+                return False
+            if os.access(p, os.X_OK):
+                return True
+            with p.open("rb") as fh:
+                magic = fh.read(4)
+            return magic == b"\x7fELF"
+        except Exception:
+            return False
+
+    # 1. PATH lookup
+    in_path = shutil.which("permeability")
+    if in_path and _is_valid_binary(Path(in_path)):
+        return in_path
+
+    # 2. Fast standard locations in $HOME and repo solvers/
+    home = Path.home()
+    quick_candidates = [
+        home / "palabos" / "examples" / "tutorial" / "permeability" / "permeability",
+        home / "palabos" / "examples" / "showCases" / "permeability" / "permeability",
+    ]
+    if base_dir is not None:
+        quick_candidates.append(Path(base_dir) / "solvers" / "permeability")
+
+    for cand in quick_candidates:
+        if _is_valid_binary(cand):
+            return str(cand)
+
+    # 3. Search inside $HOME/palabos* directories
+    try:
+        for p_root in sorted(home.glob("palabos*")):
+            if p_root.is_dir():
+                for hit in p_root.rglob("permeability"):
+                    if _is_valid_binary(hit):
+                        return str(hit)
+    except Exception:
+        pass
+
+    # 4. Search inside /mnt/<drive>/palabos* directories (safe & fast across laptops)
+    mnt_dir = Path("/mnt")
+    if mnt_dir.is_dir():
+        try:
+            for drv in sorted(mnt_dir.iterdir()):
+                if not drv.is_dir() or len(drv.name) != 1:
+                    continue
+                for p_root in sorted(drv.glob("palabos*")):
+                    if p_root.is_dir():
+                        for hit in p_root.rglob("permeability"):
+                            if _is_valid_binary(hit):
+                                return str(hit)
+        except Exception:
+            pass
+
+    return ""
+
+
+def check_solver_environment(
+    amodel_tpl: str | Path,
+    elas_tpl: str | Path,
+    palabos_bin: str | Path,
+) -> dict[str, dict[str, Any]]:
+    """Checks availability of gfortran, mpif90/mpifort, mpirun, amodel.f, elas3d_mpi.f, and Palabos."""
+    gfortran_p = shutil.which("gfortran") or ""
+    mpif90_p = shutil.which("mpif90") or shutil.which("mpifort") or ""
+    mpirun_p = shutil.which("mpirun") or ""
+
+    amodel_s = str(amodel_tpl or "").strip()
+    elas_s = str(elas_tpl or "").strip()
+    pal_s = str(palabos_bin or "").strip()
+
+    return {
+        "gfortran": {"ok": bool(gfortran_p), "path": gfortran_p, "label": "gfortran"},
+        "mpif90": {"ok": bool(mpif90_p), "path": mpif90_p, "label": "mpif90"},
+        "mpirun": {"ok": bool(mpirun_p), "path": mpirun_p, "label": "mpirun"},
+        "amodel.f": {"ok": bool(amodel_s) and Path(amodel_s).is_file(), "path": amodel_s, "label": "amodel.f"},
+        "elas3d_mpi.f": {"ok": bool(elas_s) and Path(elas_s).is_file(), "path": elas_s, "label": "elas3d_mpi.f"},
+        "Palabos": {"ok": bool(pal_s) and Path(pal_s).is_file(), "path": pal_s, "label": "Palabos"},
+    }
+
+
 def list_candidate_data_folders(search_roots: list[str | Path] | None = None) -> list[str]:
-    """Scans common parent folders (e.g. /mnt/d/Geotom) up to depth 2 for rock dataset directories."""
+    """Scans common user & mounted drive folders up to depth 2 for rock dataset directories."""
     if search_roots is None:
-        search_roots = ["/mnt/d/Geotom", str(Path.home())]
+        roots: list[str] = [str(Path.home())]
+        mnt_dir = Path("/mnt")
+        if mnt_dir.is_dir():
+            for drv in sorted(mnt_dir.iterdir()):
+                if drv.is_dir() and len(drv.name) == 1:
+                    for sub_name in ("Geotom", "DRP", "RockData", "Datasets"):
+                        cand = drv / sub_name
+                        if cand.is_dir():
+                            roots.append(str(cand))
+        search_roots = roots
     candidates: list[str] = []
     seen: set[str] = set()
 
@@ -420,6 +595,21 @@ def load_project(project_dir: str | Path) -> dict[str, Any]:
         raise FileNotFoundError(f"project.json tidak ditemukan di {pdir}")
     meta = json.loads(pjson.read_text(encoding="utf-8"))
     meta["project_dir"] = str(pdir)
+
+    # Portable fallback if project.json stores solver paths from another laptop
+    repo_root = Path(__file__).resolve().parent
+    fallback_amodel = str(repo_root / "solvers" / "amodel.f")
+    fallback_elas = str(repo_root / "solvers" / "elas3d_mpi.f")
+    if "amodel_tpl" in meta and (not meta["amodel_tpl"] or not Path(str(meta["amodel_tpl"])).is_file()):
+        if Path(fallback_amodel).is_file():
+            meta["amodel_tpl"] = fallback_amodel
+    if "elas_tpl" in meta and (not meta["elas_tpl"] or not Path(str(meta["elas_tpl"])).is_file()):
+        if Path(fallback_elas).is_file():
+            meta["elas_tpl"] = fallback_elas
+    if "palabos_bin" in meta and (not meta["palabos_bin"] or not Path(str(meta["palabos_bin"])).is_file()):
+        detected = auto_detect_palabos(repo_root)
+        if detected:
+            meta["palabos_bin"] = detected
     return meta
 
 
@@ -642,22 +832,62 @@ def update_project_subsample_metrics(
     return sub_dict
 
 
-def load_studio_settings(settings_path: str | Path) -> dict[str, Any]:
+def load_studio_settings(
+    settings_path: str | Path,
+    base_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """
+    Loads local studio settings with 100% portable relative defaults under `base_dir / solvers/`
+    and `auto_detect_palabos()`. Automatically falls back to bundled templates / local projects
+    if a saved setting came from another laptop and no longer exists on this machine.
+    """
     sp = Path(settings_path)
-    defaults = {
-        "projects_root": str(sp.parent / "projects"),
-        "amodel_tpl": "/mnt/d/Geotom/electricity/amodel.f",
-        "elas_tpl": "/mnt/d/Geotom/elasticity/elas3d_mpi.f",
-        "palabos_bin": str(Path.home() / "palabos/examples/tutorial/permeability/permeability"),
+    base = Path(base_dir).resolve() if base_dir is not None else sp.parent.resolve()
+
+    default_amodel = str(base / "solvers" / "amodel.f")
+    default_elas = str(base / "solvers" / "elas3d_mpi.f")
+    default_projects = str(base / "projects")
+    detected_palabos = auto_detect_palabos(base)
+
+    settings: dict[str, Any] = {
+        "projects_root": default_projects,
+        "amodel_tpl": default_amodel,
+        "elas_tpl": default_elas,
+        "palabos_bin": detected_palabos,
         "n_cores": 4,
     }
     if sp.exists():
         try:
             saved = json.loads(sp.read_text(encoding="utf-8"))
-            defaults.update(saved)
+            if isinstance(saved, dict):
+                settings.update(saved)
         except Exception:
             pass
-    return defaults
+
+    # Portable fallback if saved paths came from another laptop and do not exist locally
+    if not settings.get("amodel_tpl") or not Path(str(settings["amodel_tpl"])).is_file():
+        if Path(default_amodel).is_file():
+            settings["amodel_tpl"] = default_amodel
+
+    if not settings.get("elas_tpl") or not Path(str(settings["elas_tpl"])).is_file():
+        if Path(default_elas).is_file():
+            settings["elas_tpl"] = default_elas
+
+    if not settings.get("palabos_bin") or not Path(str(settings["palabos_bin"])).is_file():
+        if detected_palabos:
+            settings["palabos_bin"] = detected_palabos
+
+    proot_str = str(settings.get("projects_root") or "").strip()
+    if not proot_str:
+        settings["projects_root"] = default_projects
+    else:
+        pr_path = Path(proot_str)
+        try:
+            pr_path.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            settings["projects_root"] = default_projects
+
+    return settings
 
 
 def save_studio_settings(settings_path: str | Path, settings: dict[str, Any]) -> None:

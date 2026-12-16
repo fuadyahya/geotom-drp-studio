@@ -28,8 +28,9 @@ import streamlit.components.v1 as components
 import drp_engine as eng
 
 
-APP_ROOT = Path(__file__).resolve().parent
-SETTINGS_FILE = APP_ROOT / ".studio_settings.json"
+BASE_DIR = Path(__file__).resolve().parent
+APP_ROOT = BASE_DIR
+SETTINGS_FILE = BASE_DIR / ".studio_settings.json"
 
 st.set_page_config(
     page_title="Geotom DRP Studio v3.0",
@@ -60,12 +61,14 @@ if "alarm_msg" not in st.session_state:
 if "alarm_nonce" not in st.session_state:
     st.session_state["alarm_nonce"] = 0
 
-studio_cfg = eng.load_studio_settings(SETTINGS_FILE)
+studio_cfg = eng.load_studio_settings(SETTINGS_FILE, base_dir=BASE_DIR)
 projects_root = Path(studio_cfg["projects_root"])
 projects_root.mkdir(parents=True, exist_ok=True)
-amodel_tpl = Path(studio_cfg["amodel_tpl"])
-elas_tpl = Path(studio_cfg["elas_tpl"])
-palabos_bin = Path(studio_cfg["palabos_bin"])
+amodel_tpl = Path(studio_cfg["amodel_tpl"]) if studio_cfg.get("amodel_tpl") else (BASE_DIR / "solvers" / "amodel.f")
+elas3d_tpl = Path(studio_cfg["elas_tpl"]) if studio_cfg.get("elas_tpl") else (BASE_DIR / "solvers" / "elas3d_mpi.f")
+elas_tpl = elas3d_tpl
+palabos_bin_str = str(studio_cfg.get("palabos_bin") or "").strip()
+palabos_bin: Path | None = Path(palabos_bin_str) if palabos_bin_str else None
 n_cores = int(studio_cfg["n_cores"])
 
 
@@ -1254,46 +1257,175 @@ st.markdown("<hr style='border:none;border-top:1px solid var(--border-soft);marg
 
 
 # ===========================================================================
-# VIEW 1: SOLVER SETTINGS
+# VIEW 1: SOLVER SETTINGS (100% Portable Relative Defaults + Browse File)
 # ===========================================================================
 if st.session_state["view_mode"] == "settings":
     st.markdown("<h2 style='margin-bottom:0.2rem;'>Local WSL2 Solver & Workspace Settings</h2>", unsafe_allow_html=True)
-    st.caption("Configure paths for your Fortran/MPI templates, Palabos LBM binary, and root directory for DRP projects.")
+    st.caption(
+        "Bundled Fortran templates (`solvers/amodel.f`, `solvers/elas3d_mpi.f`) and Palabos auto-detection work "
+        "out-of-the-box on any WSL2 laptop. Use Browse File/Folder to override manually."
+    )
 
-    with st.container():
-        s_proot = st.text_input("Projects Root Directory (WSL2)", value=str(projects_root))
-        sc1, sc2 = st.columns(2)
-        s_amodel = sc1.text_input("NIST Resistivity Template (`amodel.f`)", value=str(amodel_tpl))
-        s_elas = sc2.text_input("Garboczi Elasticity Template (`elas3d_mpi.f`)", value=str(elas_tpl))
-        sc3, sc4 = st.columns([2.2, 1.0])
-        s_pal = sc3.text_input("Compiled Palabos `permeability` Binary", value=str(palabos_bin))
-        s_cores = int(sc4.slider("MPI CPU Cores (`mpirun -np`)", min_value=1, max_value=16, value=n_cores))
+    # Apply any pending picker updates BEFORE widget instantiation
+    for sk_pending, sk_input in (
+        ("_pending_set_proot", "set_proot_in"),
+        ("_pending_set_amodel", "set_amodel_in"),
+        ("_pending_set_elas", "set_elas_in"),
+        ("_pending_set_palabos", "set_palabos_in"),
+    ):
+        if sk_pending in st.session_state:
+            st.session_state[sk_input] = st.session_state.pop(sk_pending)
 
-        # Live path existence badges
-        st.markdown(
-            f"""
-            <div class="el-card-subtle">
-                <b>Solver Status Check:</b> &nbsp;
-                <code>amodel.f</code>: {"✅ Found" if Path(s_amodel).exists() else "⚠️ Missing"} &nbsp;|&nbsp;
-                <code>elas3d_mpi.f</code>: {"✅ Found" if Path(s_elas).exists() else "⚠️ Missing"} &nbsp;|&nbsp;
-                <code>Palabos</code>: {"✅ Found" if Path(s_pal).exists() else "⚠️ Missing"}
-            </div>
-            """,
-            unsafe_allow_html=True,
+    if "set_proot_in" not in st.session_state:
+        st.session_state["set_proot_in"] = str(projects_root)
+    if "set_amodel_in" not in st.session_state:
+        st.session_state["set_amodel_in"] = str(amodel_tpl)
+    if "set_elas_in" not in st.session_state:
+        st.session_state["set_elas_in"] = str(elas3d_tpl)
+    if "set_palabos_in" not in st.session_state:
+        st.session_state["set_palabos_in"] = palabos_bin_str
+
+    with st.container(border=True):
+        # 1. Projects Root Folder
+        st.markdown("<div style='font-size:0.86rem;font-weight:600;margin-bottom:0.2rem;'>Projects Root Directory (WSL2)</div>", unsafe_allow_html=True)
+        pr_c1, pr_c2 = st.columns([3.2, 1.1])
+        s_proot = pr_c1.text_input("Projects Root", key="set_proot_in", label_visibility="collapsed")
+        if pr_c2.button("📁 Browse Folder", key="btn_browse_proot", type="secondary", use_container_width=True):
+            picked, err = eng.pick_folder_windows_dialog(s_proot, timeout_sec=120)
+            if err:
+                st.warning(err)
+            elif picked:
+                st.session_state["_pending_set_proot"] = picked
+                st.rerun()
+
+        # 2. amodel.f Template
+        st.markdown("<div style='font-size:0.86rem;font-weight:600;margin:0.55rem 0 0.2rem 0;'>NIST Resistivity Template (<code>amodel.f</code>)</div>", unsafe_allow_html=True)
+        am_c1, am_c2 = st.columns([3.2, 1.1])
+        s_amodel = am_c1.text_input("amodel.f", key="set_amodel_in", label_visibility="collapsed")
+        if am_c2.button("📁 Browse File", key="btn_browse_amodel", type="secondary", use_container_width=True):
+            picked, err = eng.pick_file_windows_dialog(
+                title="Pilih Template Fortran amodel.f",
+                initial_dir=s_amodel,
+                file_filter="Fortran Source (*.f;*.f90;*.for)|*.f;*.f90;*.for|All Files (*.*)|*.*",
+                timeout_sec=120,
+            )
+            if err:
+                st.warning(err)
+            elif picked:
+                st.session_state["_pending_set_amodel"] = picked
+                st.rerun()
+
+        # 3. elas3d_mpi.f Template
+        st.markdown("<div style='font-size:0.86rem;font-weight:600;margin:0.55rem 0 0.2rem 0;'>Garboczi Elasticity Template (<code>elas3d_mpi.f</code>)</div>", unsafe_allow_html=True)
+        el_c1, el_c2 = st.columns([3.2, 1.1])
+        s_elas = el_c1.text_input("elas3d_mpi.f", key="set_elas_in", label_visibility="collapsed")
+        if el_c2.button("📁 Browse File", key="btn_browse_elas", type="secondary", use_container_width=True):
+            picked, err = eng.pick_file_windows_dialog(
+                title="Pilih Template Fortran elas3d_mpi.f",
+                initial_dir=s_elas,
+                file_filter="Fortran Source (*.f;*.f90;*.for)|*.f;*.f90;*.for|All Files (*.*)|*.*",
+                timeout_sec=120,
+            )
+            if err:
+                st.warning(err)
+            elif picked:
+                st.session_state["_pending_set_elas"] = picked
+                st.rerun()
+
+        # 4. Compiled Palabos Permeability Binary
+        st.markdown("<div style='font-size:0.86rem;font-weight:600;margin:0.55rem 0 0.2rem 0;'>Compiled Palabos <code>permeability</code> Binary</div>", unsafe_allow_html=True)
+        pl_c1, pl_c2, pl_c3 = st.columns([2.5, 0.9, 0.9])
+        s_pal = pl_c1.text_input(
+            "Palabos binary",
+            key="set_palabos_in",
+            placeholder="Auto-detected from $HOME/palabos or /mnt/*/palabos",
+            label_visibility="collapsed",
         )
+        if pl_c2.button("📁 Browse File", key="btn_browse_palabos", type="secondary", use_container_width=True):
+            picked, err = eng.pick_file_windows_dialog(
+                title="Pilih Binary Palabos permeability",
+                initial_dir=s_pal,
+                file_filter="All Files (*.*)|*.*",
+                timeout_sec=120,
+            )
+            if err:
+                st.warning(err)
+            elif picked:
+                st.session_state["_pending_set_palabos"] = picked
+                st.rerun()
+        if pl_c3.button("🔍 Auto-Detect", key="btn_autodetect_palabos", type="secondary", use_container_width=True):
+            detected_p = eng.auto_detect_palabos(BASE_DIR)
+            if detected_p:
+                st.session_state["_pending_set_palabos"] = detected_p
+                st.rerun()
+            else:
+                st.warning("Binary Palabos `permeability` tidak ditemukan di `$HOME/palabos`, `/mnt/*/palabos`, maupun PATH.")
 
-        if st.button("Save Settings", type="primary"):
+        s_cores = int(st.slider("MPI CPU Cores (`mpirun -np`)", min_value=1, max_value=16, value=n_cores))
+
+        # --- Live Green / Red Health Status Grid for all 6 Required Components ---
+        env_status = eng.check_solver_environment(
+            eng.windows_to_wsl_path(s_amodel),
+            eng.windows_to_wsl_path(s_elas),
+            eng.windows_to_wsl_path(s_pal),
+        )
+        st.markdown("<div style='font-size:0.84rem;font-weight:700;margin:0.75rem 0 0.4rem 0;'>Solver &amp; Compiler Readiness</div>", unsafe_allow_html=True)
+        st_cols = st.columns(3)
+        for idx_s, comp_key in enumerate(("gfortran", "mpif90", "mpirun", "amodel.f", "elas3d_mpi.f", "Palabos")):
+            info_s = env_status[comp_key]
+            ok_s = info_s["ok"]
+            dot_bg = "#ECFDF5" if (ok_s and st.session_state["theme"] == "light") else (
+                "rgba(16,185,129,0.16)" if ok_s else (
+                    "#FEF2F2" if st.session_state["theme"] == "light" else "rgba(239,68,68,0.16)"
+                )
+            )
+            dot_fg = "#047857" if (ok_s and st.session_state["theme"] == "light") else (
+                "#34D399" if ok_s else (
+                    "#B91C1C" if st.session_state["theme"] == "light" else "#F87171"
+                )
+            )
+            badge_txt = "🟢 Ready" if ok_s else "🔴 Missing"
+            sub_txt = info_s["path"] if ok_s else "Not found — install or browse path"
+            st_cols[idx_s % 3].markdown(
+                f"""
+                <div class="el-tcard" style="margin-bottom:0.55rem;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
+                        <span style="font-weight:700;font-size:0.86rem;"><code>{info_s['label']}</code></span>
+                        <span style="background:{dot_bg};color:{dot_fg};font-size:0.72rem;font-weight:700;padding:0.15rem 0.52rem;border-radius:999px;white-space:nowrap;">
+                            {badge_txt}
+                        </span>
+                    </div>
+                    <div class="el-tcard-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{_html.escape(sub_txt)}">
+                        {_html.escape(sub_txt)}
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        act_s1, act_s2 = st.columns([2.0, 1.2])
+        if act_s1.button("Save Settings", type="primary", use_container_width=True):
+            norm_amodel = eng.windows_to_wsl_path(s_amodel)
+            norm_elas = eng.windows_to_wsl_path(s_elas)
+            norm_pal = eng.windows_to_wsl_path(s_pal)
             eng.save_studio_settings(
                 SETTINGS_FILE,
                 {
-                    "projects_root": eng.windows_to_wsl_path(s_proot) or str(APP_ROOT / "projects"),
-                    "amodel_tpl": eng.windows_to_wsl_path(s_amodel),
-                    "elas_tpl": eng.windows_to_wsl_path(s_elas),
-                    "palabos_bin": eng.windows_to_wsl_path(s_pal),
+                    "projects_root": eng.windows_to_wsl_path(s_proot) or str(BASE_DIR / "projects"),
+                    "amodel_tpl": norm_amodel or str(BASE_DIR / "solvers" / "amodel.f"),
+                    "elas_tpl": norm_elas or str(BASE_DIR / "solvers" / "elas3d_mpi.f"),
+                    "palabos_bin": norm_pal,
                     "n_cores": s_cores,
                 },
             )
-            st.success("Settings saved.")
+            st.success("Settings saved cleanly.")
+            st.rerun()
+
+        if act_s2.button("↺ Reset to Bundled Defaults", type="secondary", use_container_width=True):
+            st.session_state["_pending_set_proot"] = str(BASE_DIR / "projects")
+            st.session_state["_pending_set_amodel"] = str(BASE_DIR / "solvers" / "amodel.f")
+            st.session_state["_pending_set_elas"] = str(BASE_DIR / "solvers" / "elas3d_mpi.f")
+            st.session_state["_pending_set_palabos"] = eng.auto_detect_palabos(BASE_DIR)
             st.rerun()
 
 
@@ -1377,7 +1509,7 @@ elif st.session_state["view_mode"] == "home":
                     "Folder Path (Windows D:\\... or WSL2 /mnt/...)",
                     key="np_folder_input",
                     on_change=_sync_manual_folder,
-                    placeholder="/mnt/d/Geotom/UAS_Kirby or D:\\Geotom\\Recon_kering",
+                    placeholder="/mnt/d/RockData/Sample_01 or D:\\RockData\\Sample_01",
                     label_visibility="collapsed",
                 )
                 # Ensure live typed path is normalized immediately as well
@@ -2329,8 +2461,9 @@ elif st.session_state["view_mode"] == "workspace":
 
             run_dir_r = d03 / "resistivity" / active_sub
             if st.button("Auto-Edit `amodel.f`, Compile & Run", type="primary", use_container_width=True):
-                if not amodel_tpl.exists():
-                    st.error(f"Template `{amodel_tpl}` not found. Check Solver Settings in sidebar.")
+                active_amodel = amodel_tpl if amodel_tpl.is_file() else (BASE_DIR / "solvers" / "amodel.f")
+                if not active_amodel.is_file():
+                    st.error(f"Template `{active_amodel}` not found. Check Solver Settings in sidebar.")
                 else:
                     run_dir_r.mkdir(parents=True, exist_ok=True)
                     with circular_loading_popup(
@@ -2349,7 +2482,7 @@ elif st.session_state["view_mode"] == "workspace":
                             shutil.copy2(data_txt, run_dir_r / in_name)
 
                         _, ch_r = eng.patch_amodel_fortran(
-                            amodel_tpl,
+                            active_amodel,
                             run_dir_r / "amodel.f",
                             nx=nx_s,
                             ny=ny_s,
@@ -2460,14 +2593,16 @@ elif st.session_state["view_mode"] == "workspace":
                 type="primary",
                 use_container_width=True,
             ):
-                if not elas_tpl.exists():
-                    st.error(f"Template `{elas_tpl}` not found. Check Solver Settings in sidebar.")
+                active_elas = elas3d_tpl if elas3d_tpl.is_file() else (BASE_DIR / "solvers" / "elas3d_mpi.f")
+                mpi_fc = shutil.which("mpif90") or shutil.which("mpifort") or "mpif90"
+                if not active_elas.is_file():
+                    st.error(f"Template `{active_elas}` not found. Check Solver Settings in sidebar.")
                 else:
                     run_dir_e.mkdir(parents=True, exist_ok=True)
                     eff_np = min(n_cores, max(1, nz_s // 2))
                     with circular_loading_popup(
                         f"Running Garboczi Elasticity MPI (`elas3d_mpi.f`)",
-                        f"Grid {nx_s}×{ny_s}×{nz_s} ({el_nphase}-Phase) | mpifort & mpirun -np {eff_np}...",
+                        f"Grid {nx_s}×{ny_s}×{nz_s} ({el_nphase}-Phase) | {Path(mpi_fc).name} & mpirun -np {eff_np}...",
                     ):
                         in_name = data_txt.name
                         if el_nphase == 3 and saved_nphase < 3:
@@ -2481,7 +2616,7 @@ elif st.session_state["view_mode"] == "workspace":
                             shutil.copy2(data_txt, run_dir_e / in_name)
 
                         _, ch_e = eng.patch_elas3d_fortran(
-                            elas_tpl,
+                            active_elas,
                             run_dir_e / "elas3d_mpi.f",
                             nx=nx_s,
                             ny=ny_s,
@@ -2494,7 +2629,7 @@ elif st.session_state["view_mode"] == "workspace":
                             ldemb=el_ldemb,
                         )
                         rc1, out1 = eng.run_cmd(
-                            ["mpifort", "-O2", "-fallow-argument-mismatch", "elas3d_mpi.f", "-o", "elas3d.exe"],
+                            [mpi_fc, "-O2", "-fallow-argument-mismatch", "elas3d_mpi.f", "-o", "elas3d.exe"],
                             run_dir_e,
                         )
                         parsed_e: dict[str, Any] = {}
@@ -2520,7 +2655,7 @@ elif st.session_state["view_mode"] == "workspace":
                     with st.expander("Audit Modified `elas3d_mpi.f` Lines", expanded=False):
                         st.markdown("\n".join(f"- {c}" for c in ch_e))
                     if rc1 != 0:
-                        st.error("`mpifort` compilation failed:")
+                        st.error(f"`{Path(mpi_fc).name}` compilation failed:")
                         st.code(out1)
                     elif parsed_e.get("K_GPa") is not None:
                         trigger_completion_alarm(
@@ -2550,8 +2685,12 @@ elif st.session_state["view_mode"] == "workspace":
                 type="primary",
                 use_container_width=True,
             ):
-                if not palabos_bin.exists():
-                    st.error(f"Palabos binary not found at `{palabos_bin}`. Check Solver Settings.")
+                active_palabos = palabos_bin if (palabos_bin and palabos_bin.is_file()) else None
+                if active_palabos is None:
+                    detected_now = eng.auto_detect_palabos(BASE_DIR)
+                    active_palabos = Path(detected_now) if detected_now else None
+                if active_palabos is None or not active_palabos.is_file():
+                    st.error("Palabos binary `permeability` not found. Open **⚙️ Solver Settings** to browse or auto-detect it.")
                 else:
                     run_dir_p.mkdir(parents=True, exist_ok=True)
                     tmp_p = run_dir_p / "tmp"
@@ -2564,7 +2703,7 @@ elif st.session_state["view_mode"] == "workspace":
                         "--oversubscribe",
                         "-np",
                         str(n_cores),
-                        str(palabos_bin),
+                        str(active_palabos),
                         pal_dat.name,
                         "tmp/",
                         str(nx_s),
