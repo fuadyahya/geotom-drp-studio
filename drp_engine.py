@@ -365,12 +365,9 @@ def auto_detect_palabos(base_dir: str | Path | None = None) -> str:
     if in_path and _is_valid_binary(Path(in_path)):
         return in_path
 
-    # 2. Fast standard locations in $HOME and repo solvers/
+    # 2. Fast standard locations: prioritize repo-local solvers/ first, then $HOME/palabos
     home = Path.home()
-    quick_candidates = [
-        home / "palabos" / "examples" / "showCases" / "permeability" / "permeability",
-        home / "palabos" / "examples" / "tutorial" / "permeability" / "permeability",
-    ]
+    quick_candidates: list[Path] = []
     if base_dir is not None:
         bd = Path(base_dir)
         quick_candidates.extend([
@@ -378,6 +375,10 @@ def auto_detect_palabos(base_dir: str | Path | None = None) -> str:
             bd / "solvers" / "palabos" / "examples" / "showCases" / "permeability" / "permeability",
             bd / "solvers" / "palabos" / "examples" / "tutorial" / "permeability" / "permeability",
         ])
+    quick_candidates.extend([
+        home / "palabos" / "examples" / "showCases" / "permeability" / "permeability",
+        home / "palabos" / "examples" / "tutorial" / "permeability" / "permeability",
+    ])
 
     for cand in quick_candidates:
         if _is_valid_binary(cand):

@@ -1,25 +1,24 @@
 # Geotom DRP Localhost Studio — v3.0
 
-**Geotom DRP Localhost Studio v3.0** is an **ElevenLabs-inspired, Project-First Digital Rock Physics (DRP)** web workbench built on Streamlit for WSL2. It unifies 3D micro-CT slicing (from **2D BMP/TIFF/PNG slice sequences** or **3D `.raw` volumes**), Octave `m3phase` 2/3-phase encoding, rock material characterization, automated NIST Fortran (`amodel.f`, Garboczi `elas3d_mpi.f`) & Palabos 3D LBM simulations, Pore Network Modeling (PNM), and ParaView `.vti` / `.vtk` exports into a zero-manual-setup 5-step workflow.
+**Geotom DRP Localhost Studio** is an **ElevenLabs-inspired, Project-First Digital Rock Physics (DRP)** web workbench for WSL2 (Ubuntu). It runs the complete 5-step DRP pipeline—3D micro-CT slicing (**`.raw`** or **BMP/TIFF/PNG sequences**), Octave `m3phase` 2/3-phase encoding, rock material characterization (porosity, PSD & GSD), automated NIST Fortran (`amodel.f`, Garboczi `elas3d_mpi.f`) & Palabos 3D LBM simulations, Pore Network Modeling (PNM), and ParaView `.vti` / `.vtk` exports—without bundling large `.raw` rock datasets in Git.
 
 > **Reference Handbook:** See [**`docs/Geotom_DRP_Localhost_Studio_User_Guide.pdf`**](docs/Geotom_DRP_Localhost_Studio_User_Guide.pdf) for walkthroughs and ParaView rendering tips.
 
 ---
 
-## Quick Install (WSL2 — 1 Command)
+## Quick Start (WSL2 Ubuntu — 1-Line Copy-Paste)
 
-Run on any fresh Ubuntu/Debian WSL2 laptop to automatically install system compilers (`gfortran`, `OpenMPI`, `CMake`, `TBB`), Python dependencies, bundled Fortran templates (`solvers/`), and compile the Palabos 3D `permeability` solver:
+On a fresh WSL2 Ubuntu terminal, copy and paste this single command to install all system compilers (`gfortran`, `OpenMPI`, `g++`, `cmake`, `make`), build `Palabos` inside `solvers/`, set up `.venv`, and launch the studio automatically:
 
 ```bash
-git clone https://github.com/fuadyahya/geotom-drp-studio.git
-cd geotom-drp-studio
-bash setup_wsl.sh
-streamlit run app.py
+git clone https://github.com/fuadyahya/geotom-drp-studio.git geotom_studio && cd geotom_studio && bash setup.sh
 ```
 
-*(You can also launch via `./start_studio.sh`, which uses the local `.venv` automatically. Open **`http://localhost:8501`** in your browser.)*
+Once **`http://localhost:8501`** opens in your browser:
+1. Click **`＋ New Project`** on the Home screen (or switch projects/settings in the left sidebar) and point to your own local rock `.raw` file or `BMP/TIFF/PNG` slice folder (via **`📁 Browse Folder`** or WSL2/Windows path input).
+2. All solver paths (`solvers/amodel.f`, `solvers/elas3d_mpi.f`, and the compiled `Palabos` binary) are pre-configured automatically from the local `solvers/` directory and can be customized anytime under **⚙️ Solver Settings** in the left sidebar.
 
-If Palabos is ever missing on a machine, open **⚙️ Solver Settings** inside the app and click **`⚡ Auto-Install & Compile Palabos (WSL2)`** for a 1-click GUI install.
+*(For subsequent runs after the initial setup, simply launch `./start_studio.sh` or `./.venv/bin/streamlit run app.py`.)*
 
 ---
 
@@ -33,7 +32,7 @@ If Palabos is ever missing on a machine, open **⚙️ Solver Settings** inside 
 ### 2. Project-First, Plug-and-Play Auto-Directory Workflow
 - **Home (`"What rock sample would you like to analyze?"`)**: Create new projects in seconds or resume **Pinned / Recent Projects** with live `Step 1/5` → `5/5 Completed` progress tracking.
 - **Modern Windows File Explorer Picker from WSL2**: Click **`📁 Browse Folder`** (or **`📁 Browse File`** in Solver Settings) to open a native TopMost Windows File Explorer dialog (`powershell.exe -NoProfile -STA`) with automatic `D:\...` / `\\wsl.localhost\...` → `/mnt/d/...` `wslpath -u` conversion.
-- **100% Portable Bundled Solvers & Auto-Detect**: Ships `solvers/amodel.f` and `solvers/elas3d_mpi.f` inside the repository using relative `BASE_DIR` paths, auto-detects compiled Palabos binaries across `$HOME/palabos`, `/mnt/*/palabos`, and `PATH`, and displays live green/red readiness badges for `gfortran`, `mpif90`, `mpirun`, `amodel.f`, `elas3d_mpi.f`, and `Palabos`.
+- **100% Portable Bundled Solvers & Auto-Detect**: Ships `solvers/amodel.f` and `solvers/elas3d_mpi.f` inside the repository using relative `BASE_DIR` paths, auto-detects compiled Palabos binaries across `solvers/palabos`, `$HOME/palabos`, `/mnt/*/palabos`, and `PATH`, and includes a 1-click **`⚡ Auto-Install & Compile Palabos (WSL2)`** button in **⚙️ Solver Settings**.
 - **Automatic Project Directory Tree**:
   ```text
   projects/<project_slug>/
@@ -63,14 +62,15 @@ A custom pill stepper (`1. Import & Slicing` → `2. Material` → `3. Physics S
 ## Repository Structure
 
 ```text
-geotom-drp-studio/
+geotom_studio/
 ├── .streamlit/
 │   └── config.toml      # Default Light Mode Studio theme configuration
 ├── solvers/
 │   ├── amodel.f         # Bundled NIST 3D electrical resistivity FEM template
 │   └── elas3d_mpi.f     # Bundled Garboczi 3D MPI linear elasticity FEM template
-├── setup_wsl.sh         # 1-command WSL2 packages + Python + Palabos auto-installer
-├── start_studio.sh      # Local virtualenv bootstrap & Streamlit server launcher
+├── setup.sh             # One-command WSL2 apt + Palabos + .venv setup & Streamlit launcher
+├── setup_wsl.sh         # Standalone WSL2 environment & Palabos setup script
+├── start_studio.sh      # Fast launcher for subsequent runs using existing .venv
 ├── app.py               # v3.0 Project-First UI, Light/Dark toggle, 5-step gated stepper & synced controls
 ├── drp_engine.py        # Project auto-directory manager, Windows pickers, universal DRP & solver engine
 ├── requirements.txt     # Python dependencies (streamlit, numpy, scipy, matplotlib, pandas, pillow, scikit-image)

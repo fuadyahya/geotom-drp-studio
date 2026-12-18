@@ -1,7 +1,8 @@
-# Large micro-CT volumes & ParaView exports
+# Large micro-CT volumes, NumPy caches & ParaView exports
 *.raw
 *.vti
 *.vtk
+*.npy
 
 # Compiled Fortran / C++ solver binaries, build dirs & object files
 *.out
@@ -9,6 +10,7 @@
 *.exe
 a.out
 solvers/palabos/
+solvers/permeability
 
 # Local simulation outputs, user projects & local settings
 workspace/
