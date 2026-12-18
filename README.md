@@ -6,19 +6,25 @@
 
 ---
 
-## Quick Start (WSL2 Ubuntu — 1-Line Copy-Paste)
+## Quick Start (WSL2 Ubuntu)
 
-On a fresh WSL2 Ubuntu terminal, copy and paste this single command to install all system compilers (`gfortran`, `OpenMPI`, `g++`, `cmake`, `make`), build `Palabos` inside `solvers/`, set up `.venv`, and launch the studio automatically:
+### 1. First-Time Installation (Run Once)
+Copy and paste this single command in your WSL2 Ubuntu terminal to install system compilers (`gfortran`, `OpenMPI`, `g++`, `cmake`, `make`), prepare `solvers/` (including cloning & building `Palabos`), and set up `.venv`:
 
 ```bash
-git clone https://github.com/fuadyahya/geotom-drp-studio.git geotom_studio && cd geotom_studio && bash setup.sh
+git clone https://github.com/fuadyahya/geotom-drp-studio.git ~/geotom_studio && cd ~/geotom_studio && bash setup.sh
 ```
 
-Once **`http://localhost:8501`** opens in your browser:
-1. Click **`＋ New Project`** on the Home screen (or switch projects/settings in the left sidebar) and point to your own local rock `.raw` file or `BMP/TIFF/PNG` slice folder (via **`📁 Browse Folder`** or WSL2/Windows path input).
-2. All solver paths (`solvers/amodel.f`, `solvers/elas3d_mpi.f`, and the compiled `Palabos` binary) are pre-configured automatically from the local `solvers/` directory and can be customized anytime under **⚙️ Solver Settings** in the left sidebar.
+### 2. Launch Studio (Every Time)
+Once installation finishes, start the Studio anytime with:
 
-*(For subsequent runs after the initial setup, simply launch `./start_studio.sh` or `./.venv/bin/streamlit run app.py`.)*
+```bash
+cd ~/geotom_studio && bash run.sh
+```
+
+Then open **`http://localhost:8501`** in your browser:
+- Simply point to your own local rock `.raw` file (or `BMP/TIFF/PNG` slice folder) via **`＋ New Project`** / sidebar controls—no large `.raw` datasets are stored in this repository.
+- Default solver paths (`solvers/amodel.f`, `solvers/elas3d_mpi.f`, and compiled `Palabos`) automatically resolve to the local `solvers/` directory and can be changed anytime under **⚙️ Solver Settings** in the left sidebar.
 
 ---
 
@@ -68,9 +74,10 @@ geotom_studio/
 ├── solvers/
 │   ├── amodel.f         # Bundled NIST 3D electrical resistivity FEM template
 │   └── elas3d_mpi.f     # Bundled Garboczi 3D MPI linear elasticity FEM template
-├── setup.sh             # One-command WSL2 apt + Palabos + .venv setup & Streamlit launcher
-├── setup_wsl.sh         # Standalone WSL2 environment & Palabos setup script
-├── start_studio.sh      # Fast launcher for subsequent runs using existing .venv
+├── setup.sh             # First-time WSL2 installer (apt, solvers/Palabos build, .venv)
+├── run.sh               # Studio launcher (`./.venv/bin/streamlit run app.py`)
+├── setup_wsl.sh         # Alternative WSL2 environment setup script
+├── start_studio.sh      # Legacy launcher wrapper
 ├── app.py               # v3.0 Project-First UI, Light/Dark toggle, 5-step gated stepper & synced controls
 ├── drp_engine.py        # Project auto-directory manager, Windows pickers, universal DRP & solver engine
 ├── requirements.txt     # Python dependencies (streamlit, numpy, scipy, matplotlib, pandas, pillow, scikit-image)

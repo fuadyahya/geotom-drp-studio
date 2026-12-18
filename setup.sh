@@ -2,24 +2,24 @@
 set -euo pipefail
 
 # ==============================================================================
-# Geotom DRP Localhost Studio — One-Command WSL2 (Ubuntu) Bootstrap & Launcher
-# Usage:
-#   git clone https://github.com/fuadyahya/geotom-drp-studio.git geotom_studio \
-#     && cd geotom_studio && bash setup.sh
+# Geotom DRP Localhost Studio — First-Time WSL2 (Ubuntu) Installer
+# Installs system dependencies, prepares local solvers/ (including Palabos),
+# creates .venv, and installs Python packages from requirements.txt.
+# Run `bash run.sh` afterwards to start the Studio.
 # ==============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 echo "=================================================================="
-echo "  Geotom DRP Localhost Studio — Automated WSL2 Setup & Launch"
+echo "  Geotom DRP Localhost Studio — First-Time WSL2 Installation"
 echo "=================================================================="
 
 # ------------------------------------------------------------------------------
-# [1/4] Update APT & Install System Dependencies
+# [1/3] Update APT & Install System Dependencies
 # ------------------------------------------------------------------------------
 echo ""
-echo "[1/4] Checking & installing WSL2 system dependencies..."
+echo "[1/3] Checking & installing WSL2 system dependencies..."
 
 APT_PKGS=(
   python3-venv
@@ -55,17 +55,17 @@ else
 fi
 
 # ------------------------------------------------------------------------------
-# [2/4] Prepare Local solvers/ (amodel.f, elas3d_mpi.f & Palabos)
+# [2/3] Prepare Local solvers/ (amodel.f, elas3d_mpi.f & Palabos)
 # ------------------------------------------------------------------------------
 echo ""
-echo "[2/4] Preparing local solvers/ directory..."
+echo "[2/3] Preparing local solvers/ directory..."
 mkdir -p "$SCRIPT_DIR/solvers"
 
 for tpl in amodel.f elas3d_mpi.f; do
   if [ -f "$SCRIPT_DIR/solvers/$tpl" ]; then
     echo "  -> [OK] Found bundled Fortran template: solvers/$tpl"
   else
-    echo "  -> [WARN] solvers/$tpl not found. You can browse a custom template in Solver Settings."
+    echo "  -> [WARN] solvers/$tpl not found. You can select a custom template in Solver Settings."
   fi
 done
 
@@ -134,10 +134,10 @@ else
 fi
 
 # ------------------------------------------------------------------------------
-# [3/4] Create Python Virtual Environment (.venv) & Install requirements.txt
+# [3/3] Create Python Virtual Environment (.venv) & Install requirements.txt
 # ------------------------------------------------------------------------------
 echo ""
-echo "[3/4] Setting up Python virtual environment (.venv) & installing packages..."
+echo "[3/3] Setting up Python virtual environment (.venv) & installing packages..."
 
 if [ ! -d "$SCRIPT_DIR/.venv" ]; then
   python3 -m venv "$SCRIPT_DIR/.venv"
@@ -145,16 +145,10 @@ fi
 "$SCRIPT_DIR/.venv/bin/pip" install --upgrade pip -q
 "$SCRIPT_DIR/.venv/bin/pip" install -r "$SCRIPT_DIR/requirements.txt"
 
-# ------------------------------------------------------------------------------
-# [4/4] Launch Geotom DRP Localhost Studio
-# ------------------------------------------------------------------------------
 echo ""
 echo "=================================================================="
-echo "  Setup complete! Launching Geotom DRP Localhost Studio..."
-echo "  Open in your browser: http://localhost:8501"
-echo "  Solvers directory   : $SCRIPT_DIR/solvers/"
-echo "  Palabos binary      : $PALABOS_BIN"
-echo "=================================================================="
+echo "  Solvers directory : $SCRIPT_DIR/solvers/"
+echo "  Palabos binary    : $PALABOS_BIN"
 echo ""
-
-exec ./.venv/bin/streamlit run app.py --server.port 8501 --server.address 0.0.0.0
+echo "  Instalasi selesai! Jalankan \`bash run.sh\` untuk mengaktifkan Studio."
+echo "=================================================================="
